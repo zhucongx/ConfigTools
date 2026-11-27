@@ -150,8 +150,8 @@ print(fit.errors_by(a, "source"), fit.errors_by(b, "source"))
 one zero of energy; `check.batches` shows which calculations need it.
 
 Tables of whole folders are built with `python scripts/build_database.py`. The folders under
-`data/raw` are private submodules; `data/processed` holds the tables. Coefficient files are not
-part of the repository.
+`data/raw` are private submodules; the tables are written to `data/processed`. Neither the tables
+nor coefficient files are part of the repository.
 
 ## New DFT data
 

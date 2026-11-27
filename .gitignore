@@ -5,6 +5,8 @@ legacy/gnn/checkpoints
 # plots, except the figures of the documentation
 **.png
 !docs/figures/**
+# the tables built from the raw data are not part of the repository
+/data/processed/
 # coefficient files of a fit are not part of the repository
 *.json
 # IDE
