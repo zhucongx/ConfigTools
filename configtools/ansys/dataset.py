@@ -23,6 +23,9 @@ def build_pd_file(element_set: typing.Set[str], path, out_put_destination):
         dir_path = os.path.join(path, "config" + str(i))
 
         poscar_s = cfg.read_poscar(os.path.join(dir_path, "CONTCAR_end"), False)
+        elements = poscar_s.get_element_list_map().keys()
+        if not all(elem in element_set for elem in elements):
+            continue
         poscar_e = cfg.read_poscar(os.path.join(dir_path, "CONTCAR_start"), False)
         vac_id = cfg.find_jump_id_from_poscar(poscar_s, poscar_e)
         distance = cfg.get_distance_of_atom_between(poscar_e, poscar_s, vac_id)
