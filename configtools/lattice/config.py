@@ -303,7 +303,8 @@ class Config:
         symbols = [element.symbol for element in config._element_vector]
         positions = []
         for atom_id in range(config.get_num_atoms()):
-            positions.append(config._cartesian_position_matrix[:, atom_id])
+            # the positions belong to the sites; an atom is where atom_jump has left it
+            positions.append(config._cartesian_position_matrix[:, config._atom_to_lattice_hashmap[atom_id]])
         return ase.Atoms(symbols=symbols, positions=positions, cell=cell,
                          pbc=config._periodic_boundary_condition)
 

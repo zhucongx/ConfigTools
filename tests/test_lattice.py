@@ -204,11 +204,19 @@ def test_delete_atom():
     config.update_neighbor_list([3.5])
 
 
-@pytest.mark.xfail(strict=True, reason="to_ase does not follow the atoms that atom_jump has moved")
 def test_atom_jump_shows_in_the_output():
     pytest.importorskip("ase")
     config = lattice.generate_l10(Element.Al, Element.Mg, (2, 2, 2), A)
-    before = lattice.Config.to_ase(config).get_chemical_symbols()
-    assert before[0] != before[2]
+    before = lattice.Config.to_ase(config)
+    assert before.get_chemical_symbols()[0] != before.get_chemical_symbols()[2]
     config.atom_jump((0, 2))
-    assert lattice.Config.to_ase(config).get_chemical_symbols() != before
+    after = lattice.Config.to_ase(config)
+    # the two atoms have changed places, all others are where they were
+    assert after.get_chemical_symbols() == before.get_chemical_symbols()
+    assert np.allclose(after.get_positions()[0], before.get_positions()[2])
+    assert np.allclose(after.get_positions()[2], before.get_positions()[0])
+    others = [i for i in range(len(before)) if i not in (0, 2)]
+    assert np.allclose(after.get_positions()[others], before.get_positions()[others])
+    # and back
+    config.atom_jump((0, 2))
+    assert np.allclose(lattice.Config.to_ase(config).get_positions(), before.get_positions())
