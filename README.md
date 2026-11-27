@@ -123,8 +123,11 @@ alloy = generate.random_alloy("Al", {"Mg": 800, "Zn": 800}, (20, 20, 20), 4.046,
 
 ```bash
 pytest                                                   # half a minute
-CONFIGTOOLS_DATA=data pytest tests/test_tables_local.py  # the stored tables against the NEB results
+CONFIGTOOLS_DATA=data pytest tests/test_tables_local.py  # the stored tables against the NEB resultsLMC_EXE=/path/to/lmc.exe LMC_COEFFICIENTS=/path/to/coefficients.json pytest tests/test_lmc_local.py
 ```
+
+The last line follows a kinetic Monte Carlo run of LatticeMonteCarlo jump by jump and compares every
+barrier and energy change in its log with the predictors of this package.
 
 The tests compare the features with reference results of the code as it was before the package,
 and check what must hold for any alloy: an encoding does not change when the alloy is turned,
