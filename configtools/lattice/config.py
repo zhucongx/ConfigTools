@@ -284,19 +284,23 @@ class Config:
 
     @staticmethod
     def from_ase(ase_atoms: ase.Atoms) -> 'Config':
-        basis = ase_atoms.get_cell()
-        relative_position_matrix = ase_atoms.get_scaled_positions().T
+        # ASE keeps the cell vectors as rows, a Config as columns
+        basis = np.array(ase_atoms.get_cell()).T
+        relative_position_matrix = ase_atoms.get_scaled_positions(wrap=False).T
         element_vector = [Element.from_symbol(atom.symbol) for atom in ase_atoms]
-        return Config(basis, relative_position_matrix, element_vector)
+        config = Config(basis, relative_position_matrix, element_vector)
+        config.set_periodic_boundary_condition([bool(periodic) for periodic in ase_atoms.get_pbc()])
+        return config
 
     @staticmethod
     def to_ase(config: 'Config') -> ase.Atoms:
         import ase
 
-        cell = config.get_basis()
+        cell = np.asarray(config.get_basis()).T
         symbols = [element.symbol for element in config._element_vector]
         positions = []
         for atom_id in range(config.get_num_atoms()):
             positions.append(config._cartesian_position_matrix[:, atom_id])
-        return ase.Atoms(symbols=symbols, positions=positions, cell=cell)
+        return ase.Atoms(symbols=symbols, positions=positions, cell=cell,
+                         pbc=config._periodic_boundary_condition)
 

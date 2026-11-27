@@ -169,18 +169,23 @@ def test_exchange_with_ase():
     assert isinstance(atoms, ase.Atoms)
     assert atoms.get_chemical_symbols() == symbols(config)
     assert np.allclose(atoms.get_positions().T, config.get_cartesian_positions_matrix())
+    assert list(atoms.get_pbc()) == [True, True, True]
     back = lattice.Config.from_ase(atoms)
     assert symbols(back) == symbols(config)
     assert np.allclose(back.get_relative_positions_matrix(), config.get_relative_positions_matrix())
 
 
-@pytest.mark.xfail(strict=True, reason="from_ase takes the rows of the cell of ASE for columns")
-def test_from_ase_with_a_cell_that_is_not_orthogonal():
+def test_exchange_with_ase_for_a_cell_that_is_not_orthogonal():
     ase = pytest.importorskip("ase")
     atoms = ase.Atoms("AlMg", scaled_positions=[[0, 0, 0], [0.5, 0.25, 0.125]],
-                      cell=[[4, 0, 0], [1, 3, 0], [0.5, 0.7, 5]], pbc=True)
+                      cell=[[4, 0, 0], [1, 3, 0], [0.5, 0.7, 5]], pbc=[True, True, False])
     config = lattice.Config.from_ase(atoms)
     assert np.allclose(config.get_cartesian_positions_matrix().T, atoms.get_positions())
+    assert np.allclose(config.get_relative_positions_matrix().T, [[0, 0, 0], [0.5, 0.25, 0.125]])
+    back = lattice.Config.to_ase(config)
+    assert np.allclose(np.array(back.get_cell()), np.array(atoms.get_cell()))
+    assert np.allclose(back.get_positions(), atoms.get_positions())
+    assert list(back.get_pbc()) == [True, True, False]
 
 
 @pytest.mark.xfail(strict=True, reason="after delete_atom the maps between sites and atoms have gaps")
