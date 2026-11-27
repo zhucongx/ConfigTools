@@ -146,10 +146,3 @@ class Element(Enum):
                 return element
         raise ValueError(f"No element found with symbol {symbol}")
 
-
-if __name__ == '__main__':
-    print(Element.O.symbol)
-    element_O = Element.from_symbol("O")
-    # element = Element.O
-    print(element_O.mass)
-    print(Element.from_symbol("O") == Element.from_atomic_number(8))

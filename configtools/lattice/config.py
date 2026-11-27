@@ -1,9 +1,15 @@
-import numpy as np
-import typing
-import sys
+from __future__ import annotations
+
 import functools
-import ase
-from LMClib.cfg.element import Element
+import sys
+import typing
+
+import numpy as np
+
+from configtools.lattice.element import Element
+
+if typing.TYPE_CHECKING:  # ASE is only needed for from_ase and to_ase
+    import ase
 
 EPSILON = sys.float_info.epsilon * 10
 
@@ -279,6 +285,8 @@ class Config:
 
     @staticmethod
     def to_ase(config: 'Config') -> ase.Atoms:
+        import ase
+
         cell = config.get_basis()
         symbols = [element.symbol for element in config._element_vector]
         positions = []
@@ -286,18 +294,3 @@ class Config:
             positions.append(config._cartesian_position_matrix[:, atom_id])
         return ase.Atoms(symbols=symbols, positions=positions, cell=cell)
 
-
-if __name__ == '__main__':
-    import ase.io
-    from time import perf_counter
-
-    start = perf_counter()
-    atoms = ase.io.read("/Users/zhucongx/Research/"
-                        "GOALI/LatticeMonteCarlo/test/test_small.cfg", format="cfg")
-    cfg = Config.from_ase(atoms)
-    # ase.io.write("test_out.cfg", Config.to_ase(config), format="cfg")
-
-    # cfg.update_neighbor_list([3.5, 4.8, 5.3, 5.9, 6.5, 7.1, 7.6, 8.2])
-    cfg.update_neighbor_list([3.5])
-    end = perf_counter()
-    print("Done, time = ", end - start)

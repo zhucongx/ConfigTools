@@ -1,6 +1,9 @@
-import numpy as np
 import typing
-from LMClib.cfg.config import *
+
+import numpy as np
+
+from configtools.lattice.config import EPSILON, Config
+from configtools.lattice.element import Element
 
 
 def _generate(element_list: typing.List[Element],
@@ -217,57 +220,3 @@ def integrate_fcc111_from_fcc001(config111, config100):
     config111.set_periodic_boundary_condition([True, True, True])
     return config111
 
-
-if __name__ == '__main__':
-    import ase.io
-
-    # l10 = generate_l10(Element.Mg, Element.Zn, (2, 1, 1), 4.046)
-    # fcc = generate_fcc001(Element.Al, (4, 4, 4), 4.046)
-    # fcc.append(l10, 1)
-    # ase.io.write("l12.xyz", Config.to_ase(fcc), format="extxyz")
-
-
-
-    # oriented X=[1-10] Y=[11-2] Z=[111].
-    # cfg111 = generate_fcc111(Element.Al, (40, 20, 20), 4.046)
-    # num_Mg = 2747
-    # num_Zn = 2287
-    # num_Sn = 0
-    # num_Al = 96000 - num_Mg - num_Zn - num_Sn
-    # element_list = ["Mg"] * num_Mg + ["Zn"] * num_Zn + ["Sn"] * num_Sn + ["Al"] * num_Al
-    # np.random.shuffle(element_list)
-    # cfg111_ase = Config.to_ase(cfg111)
-    # cfg111_ase.set_chemical_symbols(element_list)
-    # ase.io.write("ppm000.cfg", cfg111_ase, format="cfg")
-
-    # oriented X=[1-10] Y=[11-2] Z=[111].
-    cfg100 = generate_fcc001(Element.Al, (30, 30, 30), 4.046)
-    num_Mg = 3090
-    num_Zn = 2573
-    num_Sn = 30
-    num_Al = 108000 - num_Mg - num_Zn - num_Sn
-    element_list = ["Mg"] * num_Mg + ["Zn"] * num_Zn + ["Sn"] * num_Sn + ["Al"] * num_Al
-    np.random.shuffle(element_list)
-    cfg100_ase = Config.to_ase(cfg100)
-    cfg100_ase.set_chemical_symbols(element_list)
-
-    # ase.io.write("Al111.xyz", cfg111_ase, format="extxyz")
-    ase.io.write("ppm300.cfg", cfg100_ase, format="cfg")
-
-
-# cfg111 = generate_fcc111(Element.Al, (20, 10, 8), 4.046)
-# # cfg100 = generate_fcc100(Element.Mg, (4, 4, 4), 4.046)
-# cfg100 = Config.from_ase(ase.io.read("/Users/zhucongx/Research/"
-#                                      "GOALI/ConfigTools/test/test_files/forward.cfg",
-#                                      format="cfg"))
-# cfg = integrate_fcc111_from_fcc100(cfg111, cfg100)
-# ase.io.write("test_out1.xyz", Config.to_ase(cfg), format="extxyz")
-#
-# cfg111 = generate_fcc111(Element.Al, (20, 10, 8), 4.046)
-# # cfg100 = generate_fcc100(Element.Mg, (4, 4, 4), 4.046)
-# cfg100 = Config.from_ase(ase.io.read("/Users/zhucongx/Research/"
-#                                      "GOALI/ConfigTools/test/test_files/backward.cfg",
-#                                      format="cfg"))
-# cfg = integrate_fcc111_from_fcc100(cfg111, cfg100)
-# # cfg.reassign_lattice()
-# ase.io.write("test_out2.xyz", Config.to_ase(cfg), format="extxyz")
