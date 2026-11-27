@@ -1,18 +1,41 @@
-# ConfigTools
+<p align="center">
+  <img src="docs/figures/banner.svg" width="760" alt="An atom jumps into a vacancy and back, and a point follows the energy along the path of the jump: the barrier, the energy change and the length of the path.">
+</p>
 
-[![Tests](https://github.com/zhucongx/ConfigTools/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/zhucongx/ConfigTools/actions/workflows/tests.yml)
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3F78B5)
-[![License: MIT](https://img.shields.io/badge/license-MIT-7E858F)](LICENSE)
+<h1 align="center">ConfigTools</h1>
 
-The Python side of [LatticeMonteCarlo](https://github.com/zhucongx/LatticeMonteCarlo): from DFT
-calculations of vacancy jumps in fcc alloys to the coefficient file that the Monte Carlo program
-reads, and back from a coefficient file to the physics it contains.
+<p align="center">
+  <b>From DFT calculations of vacancy jumps to the coefficient file of LatticeMonteCarlo</b><br>
+  prepare the calculations · check the data · fit the model · read what it says
+</p>
 
-```
-NEB results ──check──▶ consistent data ──ansys──▶ table of features ──fit──▶ coefficients ──▶ LatticeMonteCarlo
-                                                                                   │
-                                                              model: energies, barriers, binding energies
-```
+<p align="center">
+  <a href="https://github.com/zhucongx/ConfigTools/actions/workflows/tests.yml"><img src="https://github.com/zhucongx/ConfigTools/actions/workflows/tests.yml/badge.svg?branch=main" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-3F78B5" alt="Python 3.10+">
+  <a href="https://github.com/zhucongx/LatticeMonteCarlo"><img src="https://img.shields.io/badge/for-LatticeMonteCarlo-C8423B" alt="For LatticeMonteCarlo"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-7E858F" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#papers">Papers</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#what-is-in-it">Modules</a> ·
+  <a href="#the-features">Features</a> ·
+  <a href="#a-round-through-the-work">A round through the work</a> ·
+  <a href="#new-dft-data">New DFT data</a> ·
+  <a href="#tests">Tests</a>
+</p>
+
+The Python side of [LatticeMonteCarlo](https://github.com/zhucongx/LatticeMonteCarlo), a Monte Carlo
+program for substitutional fcc alloys. That program needs, for every jump of a vacancy, the energy
+change and the barrier; it takes them from a model whose coefficients are fitted to DFT
+calculations. This package does the work around that file: it writes the cells and the VASP input,
+checks and tabulates the results, fits the coefficients, and applies a coefficient file to any
+configuration with the same result as the Monte Carlo program.
+
+<p align="center">
+  <img src="docs/figures/workflow.svg" width="760" alt="The way of the work: generate and neb write cells and VASP input; VASP and the VTST tools run the relaxations and NEB calculations; neb.collect and check give consistent data; table gives features and DFT results; fit gives the coefficient file that LatticeMonteCarlo reads; pred applies the file and gives the same energies and barriers as LatticeMonteCarlo.">
+</p>
 
 ## Papers
 
@@ -44,13 +67,45 @@ configuration into an energy or a barrier.
 | | What it does |
 |---|---|
 | `configtools.Config` | A configuration: cell, sites, the element on every site (`"X"` is the vacancy); neighbors of the first seven shells in cells of any size and shape; jumps; CFG and POSCAR files; ASE |
-| `configtools.generate` | fcc, bcc and ordered structures (L1₀, L1₁, L1₂, B2, L2₁, …), random alloys, one structure put into another |
+| `configtools.generate` | fcc, bcc and ordered structures (L1₀, L1₁, L1₂, Z1, W2, CH, B2, L2₁, …), random alloys, one structure put into another |
 | `configtools.pred` | Features: cluster expansion of a configuration, encodings of the surroundings of a jump (point groups mmm and mm2), bond counts. Predictors: `EnergyPredictor` and `BarrierPredictor` apply a coefficient file and give the same numbers as LatticeMonteCarlo; binding energies of solutes and the vacancy |
-| `configtools.neb` | Prepares the DFT work and gathers its results: relaxations of the two states of jumps in random alloys, climbing-image NEB runs between the relaxed states, and the collection of finished runs into a data folder with `barriers.txt` |
+| `configtools.neb` | Prepares the DFT work and gathers its results: cells of several kinds with a vacancy and its jumps, relaxations of the two states of every jump, climbing-image NEB runs between the relaxed states, and the collection of finished runs into a data folder with `barriers.txt` |
 | `configtools.table` | Turns a folder of NEB results into a table of features and DFT results |
 | `configtools.fit` | Fits the coefficients to one or several tables; weights, filters and energy shifts as options; cross-validation by structure; errors by group |
 | `configtools.check` | Looks through a folder of NEB results before it is used: potentials and settings of every calculation, groups whose total energies share a zero, runs that were cut off, forces left on the path, structures that do not belong together |
 | `configtools.vasp` | Input for the frequency calculations of a jump |
+
+## The features
+
+A barrier depends on what surrounds the jump. The surroundings become a vector in four steps, shown
+here with the numbers of a jump in a random Al-Mg-Zn alloy:
+
+<p align="center">
+  <img src="docs/figures/features_1.png" width="760" alt="Step 1: The 58 sites in the first three neighbor shells of the vacancy or of the atom that jumps, numbered in a frame that belongs to the jump.">
+</p>
+
+<p align="center">
+  <img src="docs/figures/features_2.png" width="760" alt="Step 2: Sites that the two mirror planes through the jump map onto each other form a class, 20 in all; a class gives the fractions of its sites that hold each element.">
+</p>
+
+<p align="center">
+  <img src="docs/figures/features_3.png" width="760" alt="Step 3: Pairs of sites up to third neighbors form classes in the same way, 155 in all; a class gives the fractions of its pairs that hold each pair of elements.">
+</p>
+
+<p align="center">
+  <img src="docs/figures/features_4.png" width="760" alt="Step 4: All classes in a row are the vector, 1401 entries for three elements; it gives the sum of the curvatures, a second encoding of 711 entries gives the length of the path, and with the energy change they give the barrier.">
+</p>
+
+```python
+from configtools.pred import jump_environment
+
+curvatures = jump_environment("mm2").encode(config, vacancy, atom, ("Al", "Mg", "Zn"))   # 1401 entries
+length = jump_environment("mmm").encode(config, vacancy, atom, ("Al", "Mg", "Zn"))       # 711 entries
+```
+
+The energy of a configuration has its own vector, the cluster expansion of `pred.cluster_features`:
+the fractions of the sites, of the pairs up to third neighbors and of four kinds of triplets that
+hold each combination of elements, the vacancy counted as one of them (95 entries for three elements).
 
 ## A round through the work
 
@@ -118,6 +173,13 @@ neb.prepare_neb("runs/config0")
 neb.collect("runs", "data/raw/my_data")
 ```
 
+<p align="center">
+  <img src="docs/figures/cells.webp" width="760" alt="Six turning cells of 256 sites, each with a vacancy and the atoms that jump into it: a random solid solution, one solute next to the jump, a pair of solutes, a triplet, solutes gathered around the vacancy, and an ordered structure inside the host.">
+</p>
+
+The cells that the functions above make, each with its vacancy and the jumps that are calculated. The host atoms
+are drawn small.
+
 The settings are those of the 2022 paper (cutoff 450 eV, Methfessel-Paxton smearing of 0.4 eV, five
 images, forces below 0.05 eV/Å); `neb.INCAR_RELAX` and `neb.INCAR_NEB` hold them and can be changed.
 Every folder gets a `potentials.txt` that names the POTCAR files that went in; use one set of
@@ -149,7 +211,8 @@ alloy = generate.random_alloy("Al", {"Mg": 800, "Zn": 800}, (20, 20, 20), 4.046,
 
 ```bash
 pytest                                                   # half a minute
-CONFIGTOOLS_DATA=data pytest tests/test_tables_local.py  # the stored tables against the NEB resultsLMC_EXE=/path/to/lmc.exe LMC_COEFFICIENTS=/path/to/coefficients.json pytest tests/test_lmc_local.py
+CONFIGTOOLS_DATA=data pytest tests/test_tables_local.py  # the stored tables against the NEB results
+LMC_EXE=/path/to/lmc.exe LMC_COEFFICIENTS=/path/to/coefficients.json pytest tests/test_lmc_local.py
 ```
 
 The last line follows a kinetic Monte Carlo run of LatticeMonteCarlo jump by jump and compares every
@@ -159,7 +222,8 @@ The tests compare the features with reference results of the code as it was befo
 and check what must hold for any alloy: an encoding does not change when the alloy is turned,
 mirrored or shifted, and the jump back is the mirror image of the jump.
 
-`legacy/` keeps earlier code that is no longer used.
+`legacy/` keeps earlier code that is no longer used. The figures of this page are made by the
+scripts in [`docs/figures/src`](docs/figures/src).
 
 ## License
 
