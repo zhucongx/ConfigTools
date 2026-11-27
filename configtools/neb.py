@@ -41,7 +41,7 @@ INCAR_RELAX = {
     "NWRITE": 2, "PREC": "Accurate", "ISYM": 2, "NELM": 240, "NELMIN": 4,
     "NSW": 10000, "IBRION": 2, "POTIM": 0.5, "ISIF": 2,
     "ISMEAR": 1, "SIGMA": 0.4,
-    "IALGO": 48, "LREAL": "AUTO", "ENCUT": 450.0, "ENAUG": 600.0, "EDIFF": 1e-7, "EDIFFG": 1e-6, "ISPIN": 1,
+    "IALGO": 38, "LREAL": "AUTO", "ENCUT": 450.0, "ENAUG": 600.0, "EDIFF": 1e-7, "EDIFFG": 1e-6, "ISPIN": 1,
     "LWAVE": ".FALSE.", "LCHARG": ".FALSE.",
 }
 #: Settings of a climbing-image NEB run with the VTST tools, as in the same paper: five images, a spring
