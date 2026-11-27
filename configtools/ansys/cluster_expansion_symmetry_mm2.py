@@ -2,6 +2,7 @@ import typing
 import bisect
 import copy
 import logging
+import math
 from collections import OrderedDict
 import numpy as np
 
@@ -299,9 +300,8 @@ def get_one_hot_encoding_list_forward_and_backward_from_mapping(
             if cluster_vector[0][0] == -1:
                 num_elements = len(type_set)
                 select_num = len(cluster_vector[0]) - 1
-                sum_of_list = [0.0] * int(np.math.factorial(
-                    num_elements + select_num - 1) / np.math.factorial(
-                    num_elements - 1) / np.math.factorial(select_num))
+                # a symmetric cluster does not tell its sites apart, so its types form a multiset
+                sum_of_list = [0.0] * math.comb(num_elements + select_num - 1, select_num)
             else:
                 sum_of_list = [0.0] * (len(type_set) ** len(cluster_vector[0]))
             for cluster in cluster_vector:
