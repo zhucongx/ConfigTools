@@ -1,8 +1,12 @@
-test/
+# scratch folder for trials; the tests of the package are in tests/
+/test/
 # checkpoints
-gnn/checkpoints
-# plots
+legacy/gnn/checkpoints
+# plots, except the figures of the documentation
 **.png
+!docs/figures/**
+# coefficient files of a fit are not part of the repository
+*.json
 # IDE
 .vscode/
 .idea/

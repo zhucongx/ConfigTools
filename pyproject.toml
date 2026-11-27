@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lmc-configtools"
+dynamic = ["version"]
+description = "Atomic configurations of fcc alloys: structures, cluster features and training tables for lattice Monte Carlo"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Zhucong Xi" }]
+keywords = ["alloys", "cluster expansion", "kinetic Monte Carlo", "vacancy diffusion", "materials science"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = [
+    "numpy>=1.23",
+    "pandas>=1.5",
+    "tqdm>=4.60",
+]
+
+[project.optional-dependencies]
+ase = ["ase>=3.22"]
+test = ["pytest>=7", "ase>=3.22"]
+dev = ["pytest>=7", "ase>=3.22", "ruff>=0.6"]
+
+[project.urls]
+Repository = "https://github.com/zhucongx/ConfigTools"
+Documentation = "https://github.com/zhucongx/ConfigTools/tree/main/docs"
+Issues = "https://github.com/zhucongx/ConfigTools/issues"
+
+[tool.hatch.version]
+path = "configtools/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["configtools", "LMClib"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/configtools",
+    "/LMClib",
+    "/tests",
+    "/examples",
+    "/scripts",
+    "/docs",
+    "/README.md",
+    "/LICENSE",
+    "/pyproject.toml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
