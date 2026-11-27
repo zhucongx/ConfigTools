@@ -149,6 +149,25 @@ class Config:
                 (cell_pos[0] * self._num_cells[1] + cell_pos[1]) * self._num_cells[2] + cell_pos[2]
             self._cells[cell_idx].append(lattice_id)
 
+    def _neighbor_cells(self, cell_idx: int) -> typing.List[int]:
+        """The cell itself and the cells around it, each once.
+
+        With fewer than three cells along a direction the cell before and the
+        cell after are the same one, which must not be visited twice.
+        """
+        i = cell_idx // (self._num_cells[1] * self._num_cells[2])
+        j = (cell_idx % (self._num_cells[1] * self._num_cells[2])) // self._num_cells[2]
+        k = cell_idx % self._num_cells[2]
+        found = set()
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                for dk in (-1, 0, 1):
+                    ni = (i + di) % self._num_cells[0]
+                    nj = (j + dj) % self._num_cells[1]
+                    nk = (k + dk) % self._num_cells[2]
+                    found.add(int((ni * self._num_cells[1] + nj) * self._num_cells[2] + nk))
+        return sorted(found)
+
     def update_neighbor_list(self, cutoffs):
         self._cutoffs = sorted(cutoffs)
         self._build_cell(cutoffs[-1])
@@ -156,17 +175,9 @@ class Config:
             [[[] for _ in range(self.get_num_atoms())] for _ in range(len(self._cutoffs))]
 
         cutoffs_squared = np.square(self._cutoffs)
-        offset_list = [(x, y, z) for x in [-1, 0, 1] for y in [-1, 0, 1] for z in [-1, 0, 1]]
 
         for cell_idx, cell in enumerate(self._cells):
-            i = cell_idx // (self._num_cells[1] * self._num_cells[2])
-            j = (cell_idx % (self._num_cells[1] * self._num_cells[2])) // self._num_cells[2]
-            k = cell_idx % self._num_cells[2]
-            for di, dj, dk in offset_list:
-                ni = (i + di + self._num_cells[0]) % self._num_cells[0]
-                nj = (j + dj + self._num_cells[1]) % self._num_cells[1]
-                nk = (k + dk + self._num_cells[2]) % self._num_cells[2]
-                neighbor_cell_idx = (ni * self._num_cells[1] + nj) * self._num_cells[2] + nk
+            for neighbor_cell_idx in self._neighbor_cells(cell_idx):
                 for lattice_id1 in cell:
                     for lattice_id2 in self._cells[neighbor_cell_idx]:
                         if lattice_id2 >= lattice_id1:
@@ -247,19 +258,11 @@ class Config:
         # the old config, the value is the lattice id of the atom in the new config
         overlap_dict: typing.Dict[int, int] = {}
 
-        offset_list = [(x, y, z) for x in [-1, 0, 1] for y in [-1, 0, 1] for z in [-1, 0, 1]]
         for cell_idx, cell in enumerate(self._cells):
-            i = cell_idx // (self._num_cells[1] * self._num_cells[2])
-            j = (cell_idx % (self._num_cells[1] * self._num_cells[2])) // self._num_cells[2]
-            k = cell_idx % self._num_cells[2]
             for lattice_id1 in cell:
                 if lattice_id1 < old_num_atoms:
                     continue
-                for di, dj, dk in offset_list:
-                    ni = (i + di + self._num_cells[0]) % self._num_cells[0]
-                    nj = (j + dj + self._num_cells[1]) % self._num_cells[1]
-                    nk = (k + dk + self._num_cells[2]) % self._num_cells[2]
-                    neighbor_cell_idx = (ni * self._num_cells[1] + nj) * self._num_cells[2] + nk
+                for neighbor_cell_idx in self._neighbor_cells(cell_idx):
                     for lattice_id2 in self._cells[neighbor_cell_idx]:
                         if lattice_id2 >= lattice_id1:
                             continue

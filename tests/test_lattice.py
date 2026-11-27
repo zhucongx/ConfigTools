@@ -106,11 +106,16 @@ def test_neighbor_lists_of_fcc(generator, factor):
         assert all(site in first[other] for other in neighbors)
 
 
-@pytest.mark.xfail(strict=True, reason="a box shorter than three cutoffs counts some neighbors more than once")
 def test_neighbor_lists_of_a_small_box():
+    # two cells of the search grid along every direction
     config = lattice.generate_fcc001(Element.Al, (3, 3, 3), A)
     config.update_neighbor_list([3.5, 4.8, 5.3])
-    assert {len(neighbors) for neighbors in config.get_neighbor_lists()[0]} == {12}
+    assert [{len(neighbors) for neighbors in shell} for shell in config.get_neighbor_lists()] == [{12}, {6}, {24}]
+    config = lattice.generate_fcc001(Element.Al, (2, 2, 2), A)
+    config.update_neighbor_list([3.5])
+    first = config.get_neighbor_lists()[0]
+    assert {len(neighbors) for neighbors in first} == {12}
+    assert all(len(set(neighbors)) == 12 for neighbors in first)
 
 
 def test_wrap_brings_positions_back_into_the_cell():
