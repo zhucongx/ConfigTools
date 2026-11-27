@@ -32,7 +32,8 @@ import typing
 import numpy as np
 import pandas as pd
 
-__all__ = ["quartic_path", "barrier", "fit_coefficients", "predict", "write_coefficients", "FitResult"]
+__all__ = ["quartic_path", "barrier", "fit_coefficients", "cross_validate", "predict", "errors_by",
+           "read_coefficients", "write_coefficients", "FitResult"]
 
 
 def quartic_path(distance_list, energy_list) -> typing.Dict[str, float]:
@@ -106,6 +107,114 @@ def _stack(frame, column):
     return np.stack([np.asarray(v, dtype=float) for v in frame[column]])
 
 
+def _combine(tables, repeats, energy_shift):
+    """One table of all rows, with the shift applied and the number of its table in "source"."""
+    if isinstance(tables, pd.DataFrame):
+        tables = [tables]
+    repeats = [1] * len(tables) if repeats is None else list(repeats)
+    parts = []
+    for number, (table, repeat) in enumerate(zip(tables, repeats)):
+        table = table.copy()
+        if energy_shift is not None:
+            shift = np.asarray(energy_shift(table), dtype=float)
+            table["energy_start"] = table["energy_start"] - shift
+            table["energy_end"] = table["energy_end"] - shift
+        table["source"] = number
+        parts.extend([table] * repeat)
+    return pd.concat(parts, ignore_index=True)
+
+
+def errors_by(table: pd.DataFrame, by=None) -> pd.DataFrame:
+    """Root mean square error and R squared of the predictions in a table, for groups of rows.
+
+    ``table`` has the columns ``predicted_de`` and ``predicted_Ea`` (and
+    ``predicted_D``, ``predicted_Ks`` when present).  ``by`` is a column name,
+    a list of them, or one label per row; without it all rows form one group.
+    """
+    pairs = [("dE", "energy_difference", "predicted_de"), ("Ea", "migration_barriers", "predicted_Ea"),
+             ("D", "min_erg_distance", "predicted_D"), ("Ks", "quartic_Ks", "predicted_Ks")]
+    pairs = [p for p in pairs if p[1] in table.columns and p[2] in table.columns]
+    groups = table.groupby(by, sort=True) if by is not None else [("all", table)]
+    rows = []
+    for label, part in groups:
+        row = {"group": label if not isinstance(label, tuple) or len(label) > 1 else label[0], "rows": len(part)}
+        for name, truth, prediction in pairs:
+            y = part[truth].to_numpy(dtype=float)
+            p = part[prediction].to_numpy(dtype=float)
+            ok = np.isfinite(p)
+            row[f"rmse {name}"] = float(np.sqrt(np.mean((p[ok] - y[ok]) ** 2))) if ok.any() else np.nan
+            spread = np.sum((y[ok] - y[ok].mean()) ** 2)
+            row[f"R2 {name}"] = float(1 - np.sum((p[ok] - y[ok]) ** 2) / spread) if spread > 0 else np.nan
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("group")
+
+
+def _structures(df):
+    """A label per row; rows share it when their states are linked by jumps.
+
+    Two rows belong together when they have a state in common, which is seen
+    from the table a row comes from and the energy of the state.  Rows of one
+    label must not be split between training and test, or the test is not
+    independent.
+    """
+    parent = {}
+
+    def find(key):
+        while parent.setdefault(key, key) != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    starts = [(s, round(float(e), 6)) for s, e in zip(df["source"], df["energy_start"])]
+    ends = [(s, round(float(e), 6)) for s, e in zip(df["source"], df["energy_end"])]
+    for a, b in zip(starts, ends):
+        parent[find(a)] = find(b)
+    return np.array([hash(find(a)) for a in starts])
+
+
+def cross_validate(tables, folds: int = 5, random_state: int = 0, **options) -> pd.DataFrame:
+    """Predict every row with coefficients that were fitted without its structure.
+
+    The structures (cells and all states reached from them by the calculated
+    jumps) are dealt into ``folds`` parts.  For every part the coefficients are
+    fitted to the others with :func:`fit_coefficients` and ``options``, and
+    the rows of the part are predicted.  Returned is the table of all rows,
+    each once, with the columns ``predicted_de``, ``predicted_D``,
+    ``predicted_Ks``, ``predicted_Ea`` and ``fold``; :func:`errors_by` turns
+    it into errors, for instance by ``"source"`` or ``"migration_atom"``.
+
+    Rows that a filter of ``options`` drops are still predicted, so fits with
+    different filters are compared on the same rows.
+    """
+    shift = options.get("energy_shift")
+    single = [tables] if isinstance(tables, pd.DataFrame) else list(tables)
+    everything = _combine(single, None, shift)
+    labels = _structures(everything)
+    unique = np.unique(labels)
+    np.random.RandomState(random_state).shuffle(unique)
+    fold_of = {label: number % folds for number, label in enumerate(unique)}
+    fold = np.array([fold_of[label] for label in labels])
+    quartic = pd.DataFrame([quartic_path(d, e) for d, e in zip(everything["distance_list"], everything["energy_list"])],
+                           index=everything.index)
+    everything = everything.assign(quartic_D=quartic["D"], quartic_Ks=quartic["Kf"] + quartic["Kb"], fold=fold)
+    fit_options = {key: value for key, value in options.items() if key != "energy_shift"}
+    predictions = {name: np.full(len(everything), np.nan) for name in ("de", "D", "Ks", "Ea")}
+    offsets = np.cumsum([0] + [len(t) for t in single])
+    for number in range(folds):
+        held_out = fold == number
+        training = [everything[~held_out & (everything["source"] == i)].drop(columns=["source"])
+                    for i in range(len(single))]
+        keep = [i for i, part in enumerate(training) if len(part)]
+        repeats = fit_options.get("repeats")
+        result = fit_coefficients([training[i] for i in keep],
+                                  **{**fit_options, "repeats": None if repeats is None else [repeats[i] for i in keep]})
+        part = predict(result.coefficients, everything[held_out])
+        for name in predictions:
+            predictions[name][held_out] = part[name]
+    del offsets
+    return everything.assign(**{f"predicted_{name}": values for name, values in predictions.items()})
+
+
 @dataclasses.dataclass
 class FitResult:
     """What :func:`fit_coefficients` returns."""
@@ -141,6 +250,7 @@ class FitResult:
 
 def fit_coefficients(tables: typing.Union[pd.DataFrame, typing.Sequence[pd.DataFrame]],
                      repeats: typing.Optional[typing.Sequence[int]] = None,
+                     energy_shift: typing.Optional[typing.Callable[[pd.DataFrame], typing.Any]] = None,
                      path_length_range: typing.Optional[typing.Tuple[float, float]] = None,
                      energy_tolerances: typing.Sequence[float] = (),
                      components: int = 150,
@@ -157,6 +267,12 @@ def fit_coefficients(tables: typing.Union[pd.DataFrame, typing.Sequence[pd.DataF
     repeats
         How many times each table enters; a table that is repeated more often
         weighs more.  One number per table.
+    energy_shift
+        A function that gets a table and returns one number per row, in eV.
+        It is subtracted from the energies of both states of the row before
+        anything else is done, which leaves barriers and energy differences
+        as they are.  Use it to bring calculations with different settings
+        (pseudopotentials, smearing, cell size) to one zero of energy.
     path_length_range
         Keep only jumps whose path length, as stored and as given by the
         quartic polynomial, lies inside this range (in Angstrom).
@@ -172,10 +288,7 @@ def fit_coefficients(tables: typing.Union[pd.DataFrame, typing.Sequence[pd.DataF
         Share of the rows that is kept out of the fit, and the seed of the
         random choice.
     """
-    if isinstance(tables, pd.DataFrame):
-        tables = [tables]
-    repeats = [1] * len(tables) if repeats is None else list(repeats)
-    df = pd.concat([table for table, repeat in zip(tables, repeats) for _ in range(repeat)], ignore_index=True)
+    df = _combine(tables, repeats, energy_shift)
 
     if path_length_range is not None:
         low, high = path_length_range
@@ -255,6 +368,12 @@ def predict(coefficients: dict, table: pd.DataFrame) -> typing.Dict[str, np.ndar
     with np.errstate(invalid="ignore"):
         e_a = barrier(d_e, length, curvature)
     return {"de": d_e, "D": length, "Ks": curvature, "Ea": e_a}
+
+
+def read_coefficients(filename) -> dict:
+    """Read a coefficient file."""
+    with open(filename) as infile:
+        return json.load(infile)
 
 
 def write_coefficients(coefficients: dict, filename) -> None:

@@ -138,3 +138,26 @@ def test_repeats_and_filters():
     assert limited.table["min_erg_distance"].max() < middle
     strict = fit.fit_coefficients(table, energy_tolerances=(1.0, 1e-3), components=10)
     assert len(strict.table) == len(table)  # the energies follow the model, so nothing is dropped
+
+
+def test_energy_shift_leaves_the_jumps_alone():
+    table = made_up_table(rows=120)
+    plain = fit.fit_coefficients(table, components=10)
+    shifted = fit.fit_coefficients(table, components=10, energy_shift=lambda t: 0.5 + 0.0 * t["energy_start"])
+    assert np.allclose(shifted.table["energy_start"], plain.table["energy_start"] - 0.5)
+    assert np.allclose(shifted.table["energy_difference"], plain.table["energy_difference"])
+    assert np.allclose(shifted.table["predicted_D"], plain.table["predicted_D"])
+
+
+def test_cross_validation_keeps_structures_together():
+    table = made_up_table(rows=160)
+    validated = fit.cross_validate(table, folds=4, components=30, ridge_barrier=1e-6)
+    assert len(validated) == len(table)
+    assert sorted(set(validated["fold"])) == [0, 1, 2, 3]
+    # a jump and the jump back are one structure
+    assert validated.groupby("index")["fold"].nunique().max() == 1
+    errors = fit.errors_by(validated)
+    assert errors.loc["all", "rows"] == len(table)
+    assert errors.loc["all", "rmse dE"] < 1e-6 and errors.loc["all", "R2 Ea"] > 0.95
+    by_atom = fit.errors_by(validated, "migration_atom")
+    assert list(by_atom.index) == ["Al", "Mg"] and by_atom["rows"].sum() == len(table)
