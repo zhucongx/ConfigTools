@@ -106,6 +106,8 @@ from configtools import generate, neb
 # 1. relaxations of start and end states: runs/config<i>/s and runs/config<i>/e_<k>
 cases = neb.random_cases("Al", {"Mg": 5, "Zn": 5}, configurations=20, jumps=5, seed=1)   # solid solutions
 cases += neb.single_solute_cases("Al", ("Al", "Mg", "Zn"))                              # one solute next to a jump
+cases += neb.solute_cluster_cases("Al", ("Al", "Mg", "Zn"), size=2)                     # a pair of solutes (3: a triplet)
+cases += neb.neighborhood_cases("Al", {"Mg": 10, "Zn": 20}, configurations=20, seed=1)  # solutes around the vacancy
 cases += neb.ordered_cluster_cases("Al", generate.l12("Mg", "Zn", (2, 2, 2), 4.046))    # an ordered structure in Al
 neb.write_relaxations("runs", "/path/to/potpaw_PBE", cases, submit=open("submit.sh").read())
 # ... run VASP in every folder ...

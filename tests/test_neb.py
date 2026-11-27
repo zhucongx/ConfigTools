@@ -171,3 +171,42 @@ def test_ordered_structure_in_the_host(tmp_path, potentials):
         neb.ordered_cluster_cases("Al", generate.bcc001("Fe", (2, 2, 2), 2.86))
     with pytest.raises(ValueError):
         neb.write_relaxations(tmp_path / "bad", potentials, [(cases[0][0], [int(cases[0][0].neighbors(2)[cases[0][0].vacancy][0])])])
+
+
+def test_solutes_around_the_vacancy():
+    cases = neb.neighborhood_cases("Al", {"Mg": 10, "Zn": 40}, configurations=3, jumps=4, seed=1)
+    assert len(cases) == 3
+    for start, atoms in cases:
+        vacancy = start.vacancy
+        near = sorted({int(n) for shell in (1, 2, 3) for n in start.neighbors(shell)[vacancy]})
+        assert len(near) == 42 and len(atoms) == 4
+        # the 42 sites take all Mg and 32 Zn; the other 8 Zn are elsewhere
+        assert sorted(start.symbols[near].tolist()) == ["Mg"] * 10 + ["Zn"] * 32
+        assert (start.symbols == "Zn").sum() == 40 and (start.symbols == "Al").sum() == 205
+    few = neb.neighborhood_cases("Al", {"Mg": 3}, shells=1, seed=1)[0][0]
+    assert sorted(few.symbols[few.neighbors(1)[few.vacancy]].tolist()) == ["Al"] * 9 + ["Mg"] * 3
+    numbers = {(c.symbols == "Mg").sum() for c, _ in neb.neighborhood_cases("Al", {"Mg": 12}, 30, uniform=True, seed=1)}
+    assert len(numbers) > 5 and max(numbers) <= 12
+    with pytest.raises(ValueError):
+        neb.neighborhood_cases("Al", {"Mg": 300})
+
+
+def test_pairs_and_triplets_next_to_a_jump():
+    elements = ("Al", "Mg", "Zn")
+    single = neb.solute_cluster_cases("Al", elements, size=1)
+    assert len(single) == len(neb.single_solute_cases("Al", elements)) == 3 * 2 * 20
+    # 155 classes of pairs up to third neighbors; 18 of them are mapped onto themselves with the two sites exchanged
+    assert len(neb.solute_cluster_cases("Al", elements, size=2, shell=3)) == 3 * (155 * 4 - 18)
+    pairs = neb.solute_cluster_cases("Al", elements, size=2)
+    triplets = neb.solute_cluster_cases("Al", elements, size=3)
+    for cases, size in ((pairs, 2), (triplets, 3)):
+        seen = set()
+        for start, (atom,) in cases:
+            solutes = np.flatnonzero((start.symbols != "Al") & (np.arange(len(start)) != atom)
+                                     & (start.symbols != "X"))
+            assert len(solutes) == size and start.shell_of(start.vacancy, atom) == 1
+            for a in solutes:
+                assert min(start.shell_of(int(a), start.vacancy), start.shell_of(int(a), atom)) <= 3
+                assert all(start.shell_of(int(a), int(b)) == 1 for b in solutes if b != a)
+            seen.add(tuple(start.symbols.tolist()))
+        assert len(seen) == len(cases)

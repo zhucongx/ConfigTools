@@ -31,7 +31,8 @@ from configtools.config import VACANCY, Config
 from configtools.table import find_jump
 
 __all__ = ["INCAR_RELAX", "INCAR_NEB", "incar", "kpoints", "potcar", "write_inputs", "perturbed",
-           "random_cases", "single_solute_cases", "ordered_cluster_cases", "write_relaxations",
+           "random_cases", "neighborhood_cases", "single_solute_cases", "solute_cluster_cases",
+           "ordered_cluster_cases", "write_relaxations",
            "prepare_relaxations", "interpolate", "prepare_neb", "path_results", "collect", "BARRIER_COLUMNS"]
 
 #: Settings of the relaxation of a state, as in Phys. Rev. Materials 6, 073601 (2022): plane-wave cutoff 450 eV,
@@ -170,6 +171,84 @@ def single_solute_cases(host: str, elements: typing.Iterable[str], factor: typin
                 start = base.copy()
                 start.symbols[atom], start.symbols[site] = jumping, solute
                 cases.append((start, [atom]))
+    return cases
+
+
+def neighborhood_cases(host: str, solutes: typing.Dict[str, int], configurations: int = 1, jumps: int = 5,
+                       factor: typing.Sequence[int] = (4, 4, 4), lattice_constant: float = 4.046,
+                       shells: int = 3, uniform: bool = False,
+                       seed: typing.Optional[int] = None) -> typing.List[Case]:
+    """Solid solutions with the solutes gathered around the vacancy.
+
+    The solutes go first to random sites of the first ``shells`` neighbor
+    shells of the vacancy, in the order of ``solutes``; those that do not fit
+    are spread over the rest of the cell.  With ``uniform`` the number of
+    atoms of every solute is drawn between 0 and the given number for every
+    configuration, so that the surroundings cover the compositions evenly.
+    """
+    rng = np.random.default_rng(seed)
+    cases = []
+    for _ in range(configurations):
+        start = generate.fcc001(host, tuple(factor), lattice_constant)
+        vacancy = 0
+        start.symbols[vacancy] = VACANCY
+        near = sorted({int(n) for shell in range(1, shells + 1) for n in start.neighbors(shell)[vacancy]})
+        far = np.setdiff1d(np.arange(1, len(start)), near)
+        labels = [symbol for symbol, number in solutes.items()
+                  for _ in range(int(rng.integers(number + 1)) if uniform else number)]
+        if len(labels) > len(start) - 1:
+            raise ValueError(f"{len(labels)} solute atoms for {len(start) - 1} sites")
+        inside = labels[:len(near)]
+        start.symbols[rng.permutation(near)[:len(inside)]] = inside
+        outside = labels[len(near):]
+        start.symbols[rng.permutation(far)[:len(outside)]] = outside
+        cases.append((start, [int(a) for a in rng.permutation(start.neighbors(1)[vacancy])[:jumps]]))
+    return cases
+
+
+def solute_cluster_cases(host: str, elements: typing.Iterable[str], size: int = 2, shell: int = 1,
+                         factor: typing.Sequence[int] = (4, 4, 4),
+                         lattice_constant: float = 4.046) -> typing.List[Case]:
+    """A pair (``size`` 2) or a triplet (3) of solute atoms next to a jump in the pure host.
+
+    The solutes sit on the sites around the jump (first to third neighbors of
+    the vacancy or of the atom) and are neighbors of each other up to the
+    given ``shell``.  Of the arrangements that the symmetry of the jump maps
+    onto each other only one is kept.  ``elements`` are the host and the
+    solutes; every element jumps and every combination of solutes is made.
+    With ``size`` 1 this is ``single_solute_cases``.
+    """
+    import itertools
+
+    from configtools.pred.features import jump_environment
+    environment = jump_environment("mm2")
+    base = generate.fcc001(host, tuple(factor), lattice_constant)
+    vacancy, atom = 0, int(base.neighbors(1)[0][0])
+    base.symbols[vacancy] = VACANCY
+    order = environment.order(base, vacancy, atom)
+    sites = np.asarray(environment.sites)
+    index = {tuple(site): number for number, site in enumerate(sites.tolist())}
+    # x and y are in units of a sqrt(2) / 4 and z in a / 2; the jump is along x
+    images = [[index[(x, sy * y, sz * z)] for x, y, z in sites.tolist()] for sy in (1, -1) for sz in (1, -1)]
+    difference = sites[:, None, :] - sites[None, :, :]
+    squared = (difference[..., 0] ** 2 + difference[..., 1] ** 2) / 8 + difference[..., 2] ** 2 / 4
+    close = squared < shell / 2 + 1e-6
+    solutes = [e for e in sorted(set(elements)) if e != host]
+    arrangements = set()
+    for chosen in itertools.combinations(range(len(sites)), size):
+        if not all(close[a, b] for a, b in itertools.combinations(chosen, 2)):
+            continue
+        for kinds in itertools.product(solutes, repeat=size):
+            arrangements.add(min(tuple(sorted((image[site], kind) for site, kind in zip(chosen, kinds)))
+                                 for image in images))
+    cases = []
+    for jumping in sorted(set(elements)):
+        for arrangement in sorted(arrangements):
+            start = base.copy()
+            start.symbols[atom] = jumping
+            for site, kind in arrangement:
+                start.symbols[int(order[site])] = kind
+            cases.append((start, [atom]))
     return cases
 
 
