@@ -14,9 +14,11 @@ alloy is fitted to and started from:
     and the exchange with ASE.
 ``configtools.vasp``
     Input files for the frequency calculations of a jump.
+``configtools.fit``
+    The fit of the coefficients of the energy and barrier model to a table.
 """
 __version__ = "0.1.0"
 
-from configtools import ansys, cfg, lattice, vasp
+from configtools import ansys, cfg, fit, lattice, vasp
 
-__all__ = ["ansys", "cfg", "lattice", "vasp"]
+__all__ = ["ansys", "cfg", "fit", "lattice", "vasp"]

@@ -13,7 +13,7 @@ def test_version():
 
 
 def test_subpackages():
-    for name in ("cfg", "ansys", "lattice", "vasp"):
+    for name in ("cfg", "ansys", "lattice", "vasp", "fit"):
         assert importlib.import_module(f"configtools.{name}") is getattr(configtools, name)
     namespace = {}
     exec("from configtools import *", namespace)
