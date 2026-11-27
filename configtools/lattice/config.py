@@ -118,18 +118,21 @@ class Config:
         return relative_distance_vector
 
     def delete_atom(self, atom_id_list: typing.List[int]) -> None:
-        for atom_id in atom_id_list:
-            lattice_id = self._atom_to_lattice_hashmap[atom_id]
-            del self._lattice_to_atom_hashmap[lattice_id]
-            del self._atom_to_lattice_hashmap[atom_id]
+        """Remove atoms and the sites they sit on; the atoms and sites that stay are numbered anew."""
+        atom_ids = set(atom_id_list)
+        lattice_ids = {self._atom_to_lattice_hashmap[atom_id] for atom_id in atom_ids}
+        kept_atoms = [atom_id for atom_id in range(len(self._element_vector)) if atom_id not in atom_ids]
+        kept_sites = [lattice_id for lattice_id in range(self._relative_position_matrix.shape[1])
+                      if lattice_id not in lattice_ids]
+        new_atom_id = {old: new for new, old in enumerate(kept_atoms)}
+        new_lattice_id = {old: new for new, old in enumerate(kept_sites)}
 
-        self._element_vector = [item for index, item in enumerate(self._element_vector) if
-                                index not in atom_id_list]
-
-        self._relative_position_matrix = np.delete(self._relative_position_matrix,
-                                                   atom_id_list, axis=1)
-        self._cartesian_position_matrix = np.delete(self._cartesian_position_matrix,
-                                                    atom_id_list, axis=1)
+        self._lattice_to_atom_hashmap = {new_lattice_id[lattice_id]: new_atom_id[self._lattice_to_atom_hashmap[lattice_id]]
+                                         for lattice_id in kept_sites}
+        self._atom_to_lattice_hashmap = {v: k for k, v in self._lattice_to_atom_hashmap.items()}
+        self._element_vector = [self._element_vector[atom_id] for atom_id in kept_atoms]
+        self._relative_position_matrix = self._relative_position_matrix[:, kept_sites]
+        self._cartesian_position_matrix = self._cartesian_position_matrix[:, kept_sites]
 
     def _build_cell(self, cutoff):
         basis_inverse_tran = np.linalg.inv(self._basis).T

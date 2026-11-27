@@ -188,12 +188,20 @@ def test_exchange_with_ase_for_a_cell_that_is_not_orthogonal():
     assert list(back.get_pbc()) == [True, True, False]
 
 
-@pytest.mark.xfail(strict=True, reason="after delete_atom the maps between sites and atoms have gaps")
-def test_reassign_lattice_after_delete_atom():
-    config = lattice.generate_fcc001(Element.Al, (2, 2, 2), A)
-    config.delete_atom([3])
+def test_delete_atom():
+    config = lattice.generate_l10(Element.Al, Element.Mg, (2, 2, 2), A)
+    before = config.get_relative_positions_matrix().copy()
+    elements = symbols(config)
+    config.delete_atom([3, 10])
+    assert config.get_num_atoms() == 30
+    kept = [i for i in range(32) if i not in (3, 10)]
+    assert symbols(config) == [elements[i] for i in kept]
+    assert np.array_equal(config.get_relative_positions_matrix(), before[:, kept])
+    # the atoms that stay are numbered without gaps, so the sites can be sorted again
     config.reassign_lattice()
-    assert config.get_num_atoms() == 31
+    assert config.get_num_atoms() == 30
+    assert collections.Counter(symbols(config)) == collections.Counter(elements[i] for i in kept)
+    config.update_neighbor_list([3.5])
 
 
 @pytest.mark.xfail(strict=True, reason="to_ase does not follow the atoms that atom_jump has moved")
