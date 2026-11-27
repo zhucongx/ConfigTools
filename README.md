@@ -111,16 +111,13 @@ atoms = Config.to_ase(alloy)                                     # write it with
 ## Tests
 
 ```bash
-pytest                                                   # 144 tests, half a minute
+pytest                                                   # half a minute
 CONFIGTOOLS_DATA=data pytest tests/test_tables_local.py  # the stored tables against the NEB results
 ```
 
 The tests compare the encoders with reference results written before the code became a package,
 and check what must hold for any alloy: an encoding does not change when the alloy is turned,
-mirrored or shifted, and the jump back is the mirror image of the jump. Five tests are marked as
-expected failures; they describe known faults of `configtools.lattice` (neighbor lists in boxes
-shorter than three cutoffs, a position wrapped to exactly 1, `from_ase` with a cell that is not
-orthogonal, `reassign_lattice` after `delete_atom`, `atom_jump` not shown by `to_ase`).
+mirrored or shifted, and the jump back is the mirror image of the jump.
 
 `legacy/` keeps earlier code that is no longer used.
 
