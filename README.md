@@ -46,6 +46,7 @@ configuration into an energy or a barrier.
 | `configtools.Config` | A configuration: cell, sites, the element on every site (`"X"` is the vacancy); neighbors of the first seven shells in cells of any size and shape; jumps; CFG and POSCAR files; ASE |
 | `configtools.generate` | fcc, bcc and ordered structures (L1₀, L1₁, L1₂, B2, L2₁, …), random alloys, one structure put into another |
 | `configtools.pred` | Features: cluster expansion of a configuration, encodings of the surroundings of a jump (point groups mmm and mm2), bond counts. Predictors: `EnergyPredictor` and `BarrierPredictor` apply a coefficient file and give the same numbers as LatticeMonteCarlo; binding energies of solutes and the vacancy |
+| `configtools.neb` | Prepares the DFT work and gathers its results: relaxations of the two states of jumps in random alloys, climbing-image NEB runs between the relaxed states, and the collection of finished runs into a data folder with `barriers.txt` |
 | `configtools.table` | Turns a folder of NEB results into a table of features and DFT results |
 | `configtools.fit` | Fits the coefficients to one or several tables; weights, filters and energy shifts as options; cross-validation by structure; errors by group |
 | `configtools.check` | Looks through a folder of NEB results before it is used: potentials and settings of every calculation, groups whose total energies share a zero, runs that were cut off, forces left on the path, structures that do not belong together |
@@ -96,6 +97,25 @@ one zero of energy; `check.batches` shows which calculations need it.
 Tables of whole folders are built with `python scripts/build_database.py`. The folders under
 `data/raw` are private submodules; `data/processed` holds the tables. Coefficient files are not
 part of the repository.
+
+## New DFT data
+
+```python
+from configtools import neb
+
+# 1. relaxations of start and end states: runs/config<i>/s and runs/config<i>/e_<k>
+neb.prepare_relaxations("runs", "/path/to/potpaw_PBE", "Al", {"Mg": 5, "Zn": 5},
+                        configurations=20, jumps=5, seed=1, submit=open("submit.sh").read())
+# ... run VASP in every folder ...
+# 2. NEB runs between the relaxed states: runs/config<i>/NEB_<k>
+neb.prepare_neb("runs/config0")
+# ... run VASP with the VTST tools ...
+# 3. the finished runs as a data folder for check.scan and table.build
+neb.collect("runs", "data/raw/my_data")
+```
+
+Every folder gets a `potentials.txt` that names the POTCAR files that went in; use one set of
+potentials and settings for all calculations of a data set, and let `check.scan` confirm it.
 
 ## Configurations, jumps and structures
 

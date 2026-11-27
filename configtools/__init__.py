@@ -13,6 +13,9 @@ physics in it.  The layout follows LatticeMonteCarlo:
 ``configtools.pred``
     Features (cluster expansion, surroundings of a jump, bond counts) and the
     predictors of energy and barrier that use them.
+``configtools.neb``
+    Input for the relaxations and NEB runs of jumps in random alloys, and the
+    collection of their results.
 ``configtools.table``
     From a folder of NEB results to a table of features and DFT results.
 ``configtools.fit``
@@ -25,7 +28,7 @@ physics in it.  The layout follows LatticeMonteCarlo:
 """
 __version__ = "0.2.0"
 
-from configtools import check, fit, generate, pred, table, vasp
+from configtools import check, fit, generate, neb, pred, table, vasp
 from configtools.config import Config
 
-__all__ = ["Config", "check", "fit", "generate", "pred", "table", "vasp"]
+__all__ = ["Config", "check", "fit", "generate", "neb", "pred", "table", "vasp"]
