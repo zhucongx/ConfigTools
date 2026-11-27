@@ -90,3 +90,8 @@ def test_table_file(tmp_path, table):
     path = tmp_path / "table.pkl"
     ansys.build_pd_file({"Al", "Mg", "Zn"}, str(SAMPLE), str(path))
     assert rows(pd.read_pickle(path, compression="gzip")) == rows(table)
+
+
+def test_several_processes_give_the_same_table(table):
+    parallel = ansys.build_table({"Al", "Mg", "Zn"}, str(SAMPLE), jobs=2, progress=False)
+    assert rows(parallel) == rows(table)

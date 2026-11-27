@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed"
 
+#: processes that work at the same time
+JOBS = 6
+
 #: elements of the table, folder with the NEB results, file name of the table
 TABLES = [
     ({"Al", "Mg", "Zn"}, "all_data_neb_AlMgZn", "AlMgZn_compiled.pkl"),
@@ -27,4 +30,4 @@ TABLES = [
 if __name__ == "__main__":
     for elements, folder, name in TABLES:
         print(f"{folder} -> {name}")
-        ansys.build_pd_file(elements, str(RAW / folder), str(PROCESSED / name))
+        ansys.build_pd_file(elements, str(RAW / folder), str(PROCESSED / name), jobs=JOBS)

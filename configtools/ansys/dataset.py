@@ -22,8 +22,14 @@ COLUMNS = ["index", "migration_atom", "migration_system", "migration_barriers", 
            "distance_list", "energy_list"]
 
 
+def _build_part(arguments):
+    element_set, path, indices = arguments
+    return build_table(element_set, path, indices, progress=False)
+
+
 def build_table(element_set: typing.Set[str], path,
-                indices: typing.Optional[typing.Iterable[int]] = None) -> pd.DataFrame:
+                indices: typing.Optional[typing.Iterable[int]] = None,
+                jobs: int = 1, progress: bool = True) -> pd.DataFrame:
     """Turn a folder of NEB results into a table of features and DFT results.
 
     ``path`` holds ``barriers.txt`` and one folder ``config<i>`` for every line
@@ -32,7 +38,21 @@ def build_table(element_set: typing.Set[str], path,
     one for the jump back.  A configuration with an element that is not in
     ``element_set`` is left out.  ``indices`` restricts the table to some of the
     configurations; the cluster mappings are always taken from ``config0``.
+    With ``jobs`` larger than one that many processes share the work; the
+    table is the same.  (A script that uses this has to guard its entry point
+    with ``if __name__ == "__main__":``.)
     """
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        if indices is None:
+            indices = range(len(pd.read_csv(os.path.join(path, "barriers.txt"), sep='\t')))
+        indices = list(indices)
+        size = max(1, min(16, len(indices) // (4 * jobs) + 1))
+        chunks = [indices[i:i + size] for i in range(0, len(indices), size)]
+        with ProcessPoolExecutor(jobs) as pool:
+            parts = list(tqdm(pool.map(_build_part, [(element_set, path, chunk) for chunk in chunks]),
+                              total=len(chunks), desc="Loading configs ...", disable=not progress))
+        return pd.concat(parts, ignore_index=True)
     reference_config = cfg.read_config(os.path.join(path, "config0", "start.cfg"))
     cluster_mapping_symmetry_mmm = cesm.get_average_cluster_parameters_mapping_symmetry(reference_config)
     cluster_mapping_symmetry_mm2 = ces2.get_average_cluster_parameters_mapping_symmetry(reference_config)
@@ -42,7 +62,7 @@ def build_table(element_set: typing.Set[str], path,
     data = dict()
     if indices is None:
         indices = range(len(df_barriers))
-    for i in tqdm(indices, desc="Loading configs ..."):
+    for i in tqdm(indices, desc="Loading configs ...", disable=not progress):
         dir_path = os.path.join(path, "config" + str(i))
 
         poscar_s = cfg.read_poscar(os.path.join(dir_path, "CONTCAR_end"), False)
@@ -130,8 +150,8 @@ def build_table(element_set: typing.Set[str], path,
     return pd.DataFrame.from_dict(data, orient="index", columns=COLUMNS)
 
 
-def build_pd_file(element_set: typing.Set[str], path, out_put_destination):
+def build_pd_file(element_set: typing.Set[str], path, out_put_destination, jobs: int = 1):
     """Build the table of a folder of NEB results and write it as a gzipped pickle."""
-    df = build_table(element_set, path)
+    df = build_table(element_set, path, jobs=jobs)
     print("done!!!!!")
     df.to_pickle(out_put_destination, compression='gzip')
