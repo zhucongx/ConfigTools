@@ -96,7 +96,7 @@ def test_from_random_alloys_to_a_table(tmp_path, potentials):
     assert len(written) == 4
     run = root / "config0" / "NEB_1"
     settings = dict(line.split(" = ") for line in (run / "INCAR").read_text().splitlines())
-    assert settings["IMAGES"] == "5" and settings["LCLIMB"] == ".TRUE."
+    assert settings["IMAGES"] == "5" and settings["LCLIMB"] == ".TRUE." and settings["EDIFFG"] == "-0.05"
     assert float(settings["EFIRST"]) == energies[(0, "s")] and float(settings["ELAST"]) == energies[(0, "e_1")]
     assert sorted(p.name for p in run.iterdir() if p.is_dir()) == [f"{k:02d}" for k in range(7)]
     middle = Config.read(run / "03" / "POSCAR")
@@ -135,3 +135,39 @@ def test_from_random_alloys_to_a_table(tmp_path, potentials):
     assert len(frame) == 6
     assert frame.loc[0, "migration_barriers"] == pytest.approx(barriers.loc[0, "ERGforward"])
     assert frame.loc[0, "migration_atom"] == jumps[0]["element"]
+
+
+def test_settings_of_the_paper():
+    assert (neb.INCAR_RELAX["ENCUT"], neb.INCAR_RELAX["ISMEAR"], neb.INCAR_RELAX["SIGMA"]) == (450.0, 1, 0.4)
+    assert (neb.INCAR_RELAX["EDIFF"], neb.INCAR_RELAX["EDIFFG"]) == (1e-7, 1e-6)
+    assert (neb.INCAR_NEB["IMAGES"], neb.INCAR_NEB["SPRING"], neb.INCAR_NEB["IOPT"]) == (5, -5, 3)
+    assert (neb.INCAR_NEB["EDIFF"], neb.INCAR_NEB["EDIFFG"], neb.INCAR_NEB["LCLIMB"]) == (1e-4, -0.05, ".TRUE.")
+
+
+def test_one_solute_next_to_a_jump():
+    cases = neb.single_solute_cases("Al", ("Al", "Mg", "Zn"))
+    # 3 elements that jump, 2 solutes, and one site of each of the 20 classes of sites that the encoding tells apart
+    assert len(cases) == 3 * 2 * 20
+    for start, atoms in cases[::7]:
+        assert len(atoms) == 1 and start.shell_of(start.vacancy, atoms[0]) == 1
+        others = [s for s in start.symbols.tolist() if s not in ("Al", "X")]
+        assert 1 <= len(others) <= 2  # the solute, and the atom that jumps if it is not the host
+    sites = {int(np.flatnonzero((start.symbols != "Al") & (start.symbols != "X"))[0]) for start, _ in cases[:20]}
+    assert len(sites) == 20
+
+
+def test_ordered_structure_in_the_host(tmp_path, potentials):
+    from configtools import generate
+    cluster = generate.l12("Mg", "Zn", (2, 2, 2), 4.046)
+    cases = neb.ordered_cluster_cases("Al", cluster, jumps=3, vacancies_per_cluster=4, seed=2)
+    assert len(cases) == 4
+    for start, atoms in cases:
+        counts = start.counts
+        assert counts["X"] == 1 and len(start) == 256 and len(atoms) == 3
+        assert counts.get("Mg", 0) + counts.get("Zn", 0) in (31, 32)  # the vacancy may sit on a site of the cluster
+    found = neb.write_relaxations(tmp_path / "runs", potentials, cases[:1], seed=1)
+    assert len(found) == 3 and (tmp_path / "runs" / "config0" / "e_2" / "POSCAR").exists()
+    with pytest.raises(ValueError):
+        neb.ordered_cluster_cases("Al", generate.bcc001("Fe", (2, 2, 2), 2.86))
+    with pytest.raises(ValueError):
+        neb.write_relaxations(tmp_path / "bad", potentials, [(cases[0][0], [int(cases[0][0].neighbors(2)[cases[0][0].vacancy][0])])])

@@ -101,11 +101,13 @@ part of the repository.
 ## New DFT data
 
 ```python
-from configtools import neb
+from configtools import generate, neb
 
 # 1. relaxations of start and end states: runs/config<i>/s and runs/config<i>/e_<k>
-neb.prepare_relaxations("runs", "/path/to/potpaw_PBE", "Al", {"Mg": 5, "Zn": 5},
-                        configurations=20, jumps=5, seed=1, submit=open("submit.sh").read())
+cases = neb.random_cases("Al", {"Mg": 5, "Zn": 5}, configurations=20, jumps=5, seed=1)   # solid solutions
+cases += neb.single_solute_cases("Al", ("Al", "Mg", "Zn"))                              # one solute next to a jump
+cases += neb.ordered_cluster_cases("Al", generate.l12("Mg", "Zn", (2, 2, 2), 4.046))    # an ordered structure in Al
+neb.write_relaxations("runs", "/path/to/potpaw_PBE", cases, submit=open("submit.sh").read())
 # ... run VASP in every folder ...
 # 2. NEB runs between the relaxed states: runs/config<i>/NEB_<k>
 neb.prepare_neb("runs/config0")
@@ -114,6 +116,8 @@ neb.prepare_neb("runs/config0")
 neb.collect("runs", "data/raw/my_data")
 ```
 
+The settings are those of the 2022 paper (cutoff 450 eV, Methfessel-Paxton smearing of 0.4 eV, five
+images, forces below 0.05 eV/Å); `neb.INCAR_RELAX` and `neb.INCAR_NEB` hold them and can be changed.
 Every folder gets a `potentials.txt` that names the POTCAR files that went in; use one set of
 potentials and settings for all calculations of a data set, and let `check.scan` confirm it.
 

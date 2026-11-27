@@ -1,10 +1,13 @@
 """From random alloys to the results of NEB calculations with VASP, in three steps.
 
-1. :func:`prepare_relaxations` makes cells with one vacancy, picks jumps of
-   the vacancy and writes, for every cell, a folder ``config<i>`` with the
-   start state in ``s/`` and the end state of every jump in ``e_<k>/``: the
-   lattice state (``start.cfg`` or ``end.cfg``) and POSCAR, INCAR, KPOINTS
-   and POTCAR for the relaxation.
+1. :func:`write_relaxations` takes cells with one vacancy and jumps of the
+   vacancy and writes, for every cell, a folder ``config<i>`` with the start
+   state in ``s/`` and the end state of every jump in ``e_<k>/``: the lattice
+   state (``start.cfg`` or ``end.cfg``) and POSCAR, INCAR, KPOINTS and POTCAR
+   for the relaxation.  The cells are of the three kinds of the papers:
+   random solid solutions (:func:`random_cases`), one solute atom next to a
+   jump in the pure host (:func:`single_solute_cases`), and ordered
+   structures inside the host (:func:`ordered_cluster_cases`).
 2. After the relaxations :func:`prepare_neb` makes ``NEB_<k>/`` in such a
    folder: the images between the two relaxed states and the input of a
    climbing-image NEB run (VTST).
@@ -28,25 +31,29 @@ from configtools.config import VACANCY, Config
 from configtools.table import find_jump
 
 __all__ = ["INCAR_RELAX", "INCAR_NEB", "incar", "kpoints", "potcar", "write_inputs", "perturbed",
+           "random_cases", "single_solute_cases", "ordered_cluster_cases", "write_relaxations",
            "prepare_relaxations", "interpolate", "prepare_neb", "path_results", "collect", "BARRIER_COLUMNS"]
 
-#: settings of the relaxation of a state
+#: Settings of the relaxation of a state, as in Phys. Rev. Materials 6, 073601 (2022): plane-wave cutoff 450 eV,
+#: Methfessel-Paxton smearing of 0.4 eV, 1e-7 eV for the electronic loop and 1e-6 eV for the ionic loop.
 INCAR_RELAX = {
     "NWRITE": 2, "PREC": "Accurate", "ISYM": 2, "NELM": 240, "NELMIN": 4,
     "NSW": 10000, "IBRION": 2, "POTIM": 0.5, "ISIF": 2,
     "ISMEAR": 1, "SIGMA": 0.4,
-    "IALGO": 48, "LREAL": "AUTO", "ENCUT": 450.0, "ENAUG": 600.0, "EDIFF": 1e-7, "ISPIN": 1,
+    "IALGO": 48, "LREAL": "AUTO", "ENCUT": 450.0, "ENAUG": 600.0, "EDIFF": 1e-7, "EDIFFG": 1e-6, "ISPIN": 1,
     "LWAVE": ".FALSE.", "LCHARG": ".FALSE.",
 }
-#: settings of a climbing-image NEB run with the VTST optimizers; EFIRST and ELAST are added
+#: Settings of a climbing-image NEB run with the VTST tools, as in the same paper: five images, a spring
+#: constant of 5 eV/A^2, the quick-min optimizer, 1e-4 eV for the electronic loop and forces below 0.05 eV/A.
+#: IMAGES, EFIRST and ELAST are set by prepare_neb.
 INCAR_NEB = {
     "NWRITE": 2, "PREC": "Accurate", "ISYM": 2, "NELM": 240, "NELMIN": 4,
     "NSW": 10000, "IBRION": 3, "POTIM": 0, "IOPT": 3, "ISIF": 2,
     "ISMEAR": 1, "SIGMA": 0.4,
-    "IALGO": 38, "LREAL": "AUTO", "ENCUT": 450.0, "ENAUG": 600.0,
+    "IALGO": 38, "LREAL": "AUTO", "ENCUT": 450.0, "ENAUG": 600.0, "EDIFF": 1e-4,
     "LCLIMB": ".TRUE.", "ICHAIN": 0, "IMAGES": 5, "SPRING": -5,
     "LWAVE": ".FALSE.", "LCHARG": ".FALSE.",
-    "EDIFFG": -0.01,
+    "EDIFFG": -0.05,
 }
 
 BARRIER_COLUMNS = ["VacID", "JumpID", "ERGforward", "ERGbackward", "ERGstartshow", "ERGendshow"]
@@ -123,35 +130,101 @@ def _end_state(start: Config, vacancy: int, atom: int) -> Config:
     return end
 
 
-def prepare_relaxations(root, potcar_folder, host: str, solutes: typing.Dict[str, int],
-                        factor: typing.Sequence[int] = (4, 4, 4), lattice_constant: float = 4.046,
-                        configurations: int = 1, jumps: int = 5, seed: typing.Optional[int] = None,
-                        incar_settings: typing.Optional[dict] = None, submit: typing.Optional[str] = None,
-                        first_index: int = 0, sigma: float = 0.15) -> typing.List[dict]:
-    """Write the relaxations for jumps of the vacancy in random alloys.
+Case = typing.Tuple[Config, typing.Sequence[int]]
 
-    Every configuration is an fcc cell of the host with the given numbers of
-    solute atoms and one vacancy on random sites.  ``jumps`` of the twelve
-    neighbors of the vacancy are chosen at random; each gives an end state.
-    The folders are ``root/config<i>/s`` and ``root/config<i>/e_<k>``;
-    ``root/jumps.txt`` lists the jumps.  Returned is that list.
 
-    ``submit`` is the text of a job script that is put into every folder.
+def random_cases(host: str, solutes: typing.Dict[str, int], configurations: int = 1, jumps: int = 5,
+                 factor: typing.Sequence[int] = (4, 4, 4), lattice_constant: float = 4.046,
+                 seed: typing.Optional[int] = None) -> typing.List[Case]:
+    """Solid solutions: the solutes and one vacancy on random sites, and ``jumps`` random neighbors of the vacancy."""
+    rng = np.random.default_rng(seed)
+    cases = []
+    for _ in range(configurations):
+        start = generate.random_alloy(host, solutes, tuple(factor), lattice_constant, vacancies=1,
+                                      seed=int(rng.integers(2 ** 63)))
+        cases.append((start, [int(a) for a in rng.permutation(start.neighbors(1)[start.vacancy])[:jumps]]))
+    return cases
+
+
+def single_solute_cases(host: str, elements: typing.Iterable[str], factor: typing.Sequence[int] = (4, 4, 4),
+                        lattice_constant: float = 4.046) -> typing.List[Case]:
+    """One solute atom next to a jump in the pure host.
+
+    For every element that jumps and every solute, the solute is put on one
+    site of every class of sites around the jump (first to third neighbors of
+    the vacancy or of the atom; sites that the symmetry of the jump maps onto
+    each other form a class).  ``elements`` are the host and the solutes.
+    """
+    from configtools.pred.features import jump_environment
+    environment = jump_environment("mm2")
+    base = generate.fcc001(host, tuple(factor), lattice_constant)
+    vacancy, atom = 0, int(base.neighbors(1)[0][0])
+    base.symbols[vacancy] = VACANCY
+    order = environment.order(base, vacancy, atom)
+    representatives = [int(order[members[0][0]]) for _, members in environment.classes if members.shape[1] == 1]
+    solutes = [e for e in sorted(set(elements)) if e != host]
+    cases = []
+    for jumping in sorted(set(elements)):
+        for solute in solutes:
+            for site in representatives:
+                start = base.copy()
+                start.symbols[atom], start.symbols[site] = jumping, solute
+                cases.append((start, [atom]))
+    return cases
+
+
+def ordered_cluster_cases(host: str, cluster: Config, jumps: int = 5, factor: typing.Sequence[int] = (4, 4, 4),
+                          lattice_constant: float = 4.046, vacancies_per_cluster: int = 1,
+                          seed: typing.Optional[int] = None) -> typing.List[Case]:
+    """An ordered structure inside the pure host, with the vacancy in it or at its boundary.
+
+    ``cluster`` is a block of an ordered structure with cubic axes, for
+    instance ``generate.l12("Mg", "Zn", (2, 2, 2), 4.046)``.  It takes the
+    place of the host atoms at the origin of the cell.  The vacancy is put on
+    a random site of the block or of its first neighbors.
+    """
+    rng = np.random.default_rng(seed)
+    cases = []
+    for _ in range(vacancies_per_cluster):
+        start = generate.fcc001(host, tuple(factor), lattice_constant)
+        own = start.symbols.copy()
+        start.embed(cluster)
+        if len(start) != len(own):
+            raise ValueError("the cluster does not sit on the sites of the host lattice")
+        inside = np.flatnonzero(start.symbols != own)
+        region = sorted(set(inside.tolist()) | {int(n) for site in inside for n in start.neighbors(1)[site]})
+        vacancy = int(rng.choice(region))
+        start.symbols[vacancy] = VACANCY
+        cases.append((start, [int(a) for a in rng.permutation(start.neighbors(1)[vacancy])[:jumps]]))
+    return cases
+
+
+def write_relaxations(root, potcar_folder, cases: typing.Iterable[Case],
+                      incar_settings: typing.Optional[dict] = None, submit: typing.Optional[str] = None,
+                      first_index: int = 0, sigma: float = 0.15, seed: typing.Optional[int] = None) -> typing.List[dict]:
+    """Write the relaxations of the start state and of the end states of the given jumps.
+
+    A case is a configuration with one vacancy and the sites of the atoms
+    that jump into it.  The folders are ``root/config<i>/s`` and
+    ``root/config<i>/e_<k>``; ``root/jumps.txt`` lists the jumps, and the
+    list is returned.  ``submit`` is the text of a job script that is put
+    into every folder; ``sigma`` is the size of the random displacements of
+    the atoms in the POSCAR files (see :func:`perturbed`).
     """
     rng = np.random.default_rng(seed)
     settings = incar(INCAR_RELAX if incar_settings is None else incar_settings)
-    mesh = kpoints(factor)
     found = []
-    for index in range(first_index, first_index + configurations):
-        start = generate.random_alloy(host, solutes, tuple(factor), lattice_constant, vacancies=1,
-                                      seed=int(rng.integers(2 ** 63)))
+    for index, (start, atoms) in enumerate(cases, start=first_index):
+        factor = np.rint(np.linalg.norm(start.basis, axis=1) / 4.05).astype(int)
+        mesh = kpoints([max(1, int(n)) for n in factor])
         folder = os.path.join(root, f"config{index}")
         os.makedirs(os.path.join(folder, "s"), exist_ok=True)
         start.write_cfg(os.path.join(folder, "s", "start.cfg"))
         write_inputs(os.path.join(folder, "s"), perturbed(start, rng, sigma), potcar_folder, settings, mesh, submit)
         vacancy = start.vacancy
-        neighbors = rng.permutation(start.neighbors(1)[vacancy])[:jumps]
-        for number, atom in enumerate(int(a) for a in neighbors):
+        for number, atom in enumerate(int(a) for a in atoms):
+            if start.shell_of(vacancy, atom) != 1:
+                raise ValueError(f"config{index}: site {atom} is not a first neighbor of the vacancy")
             end = _end_state(start, vacancy, atom)
             target = os.path.join(folder, f"e_{number}")
             os.makedirs(target, exist_ok=True)
@@ -164,6 +237,19 @@ def prepare_relaxations(root, potcar_folder, host: str, solutes: typing.Dict[str
         for jump in found:
             f.write("config {config} end {end} pair: {vacancy} {atom} {element}\n".format(**jump))
     return found
+
+
+def prepare_relaxations(root, potcar_folder, host: str, solutes: typing.Dict[str, int],
+                        factor: typing.Sequence[int] = (4, 4, 4), lattice_constant: float = 4.046,
+                        configurations: int = 1, jumps: int = 5, seed: typing.Optional[int] = None,
+                        incar_settings: typing.Optional[dict] = None, submit: typing.Optional[str] = None,
+                        first_index: int = 0, sigma: float = 0.15) -> typing.List[dict]:
+    """Write the relaxations for jumps of the vacancy in random solid solutions.
+
+    Short for :func:`random_cases` followed by :func:`write_relaxations`.
+    """
+    cases = random_cases(host, solutes, configurations, jumps, factor, lattice_constant, seed)
+    return write_relaxations(root, potcar_folder, cases, incar_settings, submit, first_index, sigma, seed)
 
 
 # ------------------------------------------------------------------------- NEB
