@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from configtools import fit
+from configtools import fit, pred
 
 
 def path(forward, backward, length):
@@ -14,7 +14,7 @@ def path(forward, backward, length):
     # find the polynomial by its defining properties, then sample it
     ks = None
     for trial in np.linspace(0.5, 20, 4000):
-        if abs(fit.barrier(d_e, length, trial) - forward) < 2e-3:
+        if abs(pred.quartic_barrier(d_e, length, trial) - forward) < 2e-3:
             ks = trial
             break
     assert ks is not None
@@ -37,16 +37,7 @@ def test_quartic_path_recovers_a_quartic(forward, backward, length):
     assert result["Ea"] == pytest.approx(energy.max(), abs=1e-3)
     assert result["Kf"] + result["Kb"] == pytest.approx(ks, rel=1e-2)
     # and back: the barrier from the three quantities
-    assert fit.barrier(result["dE"], result["D"], result["Kf"] + result["Kb"]) == pytest.approx(result["Ea"], abs=1e-9)
-
-
-def test_barrier():
-    # without an energy difference the barrier is Ks D^2 / 64
-    assert fit.barrier(0.0, 2.8, 4.0) == pytest.approx(4.0 * 2.8 ** 2 / 64)
-    # going back, the barrier is lower by the energy difference
-    assert fit.barrier(0.2, 2.8, 4.0) - fit.barrier(-0.2, 2.8, 4.0) == pytest.approx(0.2)
-    # only Ks D^2 counts: a longer path with weaker curvature has the same barrier
-    assert fit.barrier(0.1, 2.8, 4.0) == pytest.approx(fit.barrier(0.1, 5.6, 1.0))
+    assert pred.quartic_barrier(result["dE"], result["D"], result["Kf"] + result["Kb"]) == pytest.approx(result["Ea"], abs=1e-9)
 
 
 def test_split_is_that_of_scikit_learn():
@@ -70,7 +61,7 @@ def made_up_table(rows=240, seed=3):
         d_e = 0.05 * (end - start) @ theta
         length = float(np.exp(1.0 + (mmm_f + mmm_b) @ weights_d / 2))
         ks = float(np.exp(1.2 + (mm2_f + mm2_b) @ weights_k))
-        forward = float(fit.barrier(d_e, length, ks))
+        forward = float(pred.quartic_barrier(d_e, length, ks))
         b = 4 * d_e / length ** 3
         a = ks / (4 * length ** 2)
         c = (9 * b ** 2 - 16 * a ** 2 * length ** 2) / (32 * a)

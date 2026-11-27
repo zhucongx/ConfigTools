@@ -1,30 +1,31 @@
-"""ConfigTools: atomic configurations of fcc alloys for lattice Monte Carlo.
+"""ConfigTools: the Python side of LatticeMonteCarlo.
 
-The package prepares what a lattice Monte Carlo model of a substitutional
-alloy is fitted to and started from:
+From DFT calculations of vacancy jumps in fcc alloys to the coefficient file
+that the Monte Carlo program reads, and from a coefficient file back to the
+physics in it.  The layout follows LatticeMonteCarlo:
 
-``configtools.cfg``
-    Configurations as lists of atoms with their neighbors; reading and writing
-    of CFG and POSCAR files.
-``configtools.ansys``
-    Encoders that turn a configuration, or the surroundings of a vacancy jump,
-    into features, and the builder of the tables of features and DFT results.
-``configtools.lattice``
-    Whole lattices as arrays: generators of fcc, bcc and ordered structures,
-    and the exchange with ASE.
-``configtools.vasp``
-    Input files for the frequency calculations of a jump.
+``configtools.Config``
+    One class for a configuration: cell, sites, the element on every site,
+    neighbors, CFG and POSCAR files, ASE.
+``configtools.generate``
+    fcc, bcc and ordered structures, random alloys, one structure put into
+    another.
+``configtools.pred``
+    Features (cluster expansion, surroundings of a jump, bond counts) and the
+    predictors of energy and barrier that use them.
+``configtools.table``
+    From a folder of NEB results to a table of features and DFT results.
 ``configtools.fit``
-    The fit of the coefficients of the energy and barrier model to a table,
-    with cross-validation by structure.
-``configtools.model``
-    Energies, barriers and binding energies from a coefficient file.
+    The fit of the coefficients to tables, with cross-validation by structure.
 ``configtools.check``
     A look through the DFT calculations of a folder: potentials, settings,
     convergence and structures.
+``configtools.vasp``
+    Input for the frequency calculations of a jump.
 """
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
-from configtools import ansys, cfg, check, fit, lattice, model, vasp
+from configtools import check, fit, generate, pred, table, vasp
+from configtools.config import Config
 
-__all__ = ["ansys", "cfg", "check", "fit", "lattice", "model", "vasp"]
+__all__ = ["Config", "check", "fit", "generate", "pred", "table", "vasp"]

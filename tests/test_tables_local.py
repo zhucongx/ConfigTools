@@ -19,10 +19,9 @@ import os
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 
-from configtools import ansys
+from configtools import table
 
 ROOT = os.environ.get("CONFIGTOOLS_DATA")
 pytestmark = pytest.mark.skipif(not ROOT, reason="set CONFIGTOOLS_DATA to the folder with raw/ and processed/")
@@ -52,21 +51,21 @@ def test_rows_of_a_table_are_reproduced(elements, folder, name):
     stored = Path(ROOT) / "processed" / name
     if not (raw / "barriers.txt").exists() or not stored.exists():
         pytest.skip(f"{folder} or {name} is not there")
-    table = pd.read_pickle(stored, compression="gzip")
+    stored_rows = table.read(stored)
     number = sum(1 for _ in open(raw / "barriers.txt")) - 1
     sample = os.environ.get("CONFIGTOOLS_DATA_SAMPLE", "6")
     if sample == "all":
         indices = list(range(number))
     else:
         indices = sorted({int(i) for i in np.linspace(0, number - 1, int(sample))})
-    rebuilt = ansys.build_table(set(elements), str(raw), indices)
+    rebuilt = table.build(elements, raw, indices, jobs=4, progress=False)
     compared = 0
     for index in indices:
         new = rebuilt[rebuilt["index"] == index]
-        old = table[table["index"] == index]
+        old = stored_rows[stored_rows["index"] == index]
         assert len(new) == len(old), f"config{index}: {len(new)} rows now, {len(old)} in the table"
         for (_, new_row), (_, old_row) in zip(new.iterrows(), old.iterrows()):
-            for column in table.columns:
+            for column in stored_rows.columns:
                 if column in ROUNDED:
                     assert abs(new_row[column] - old_row[column]) <= 4 * np.spacing(abs(old_row[column])), \
                         f"config{index}, column {column}"

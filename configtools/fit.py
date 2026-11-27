@@ -1,6 +1,6 @@
 """Fit the coefficients of the energy and barrier model to a table.
 
-A table (see :func:`configtools.ansys.build_table`) holds, for every jump of
+A table (see :func:`configtools.table.build`) holds, for every jump of
 the NEB calculations, the features of the two states and of the surroundings
 of the jump, the DFT energies and the energies along the path.  From it
 :func:`fit_coefficients` determines what LatticeMonteCarlo reads as its
@@ -15,25 +15,25 @@ coefficient file:
 
 ``D`` and ``Ks`` of a jump come from a quartic polynomial through the energies
 of its path (:func:`quartic_path`); together with the energy difference they
-give the barrier (:func:`barrier`).
+give the barrier (:func:`configtools.pred.quartic_barrier`).
 
-    import pandas as pd
-    from configtools import fit
+    from configtools import fit, table
 
-    table = pd.read_pickle("data/processed/AlMgZn_compiled.pkl", compression="gzip")
-    result = fit.fit_coefficients(table)
+    rows = table.read("data/processed/AlMgZn_compiled.pkl")
+    result = fit.fit_coefficients(rows)
     print(result.summary())
     fit.write_coefficients(result.coefficients, "quartic_coefficients.json")
 """
 import dataclasses
-import json
 import typing
 
 import numpy as np
 import pandas as pd
 
-__all__ = ["quartic_path", "barrier", "fit_coefficients", "cross_validate", "predict", "errors_by",
-           "read_coefficients", "write_coefficients", "FitResult"]
+from configtools.pred.predictors import quartic_barrier, read_coefficients, write_coefficients
+
+__all__ = ["quartic_path", "fit_coefficients", "cross_validate", "predict", "errors_by", "read_coefficients",
+           "write_coefficients", "FitResult"]
 
 
 def quartic_path(distance_list, energy_list) -> typing.Dict[str, float]:
@@ -68,20 +68,6 @@ def quartic_path(distance_list, energy_list) -> typing.Dict[str, float]:
     x1, x2 = (-3 * b - root) / (8 * a), (-3 * b + root) / (8 * a)
     return {"a": a, "b": b, "c": c, "Ea": -f(x1), "dE": f(x2) - f(x1), "D": root / 4 / a,
             "Kf": curvature(x1), "Kb": curvature(x2)}
-
-
-def barrier(energy_difference, path_length, curvature_sum):
-    """Barrier of a jump from its energy difference, ``D`` and ``Ks``.
-
-    The quartic polynomial with minima a distance ``D`` apart, curvatures that
-    add up to ``Ks`` and the given energy difference between the minima is
-    unique; the barrier is the height of its maximum above the first minimum.
-    """
-    b = 4 * energy_difference / path_length ** 3
-    a = curvature_sum / (4 * path_length ** 2)
-    c = (9 * b ** 2 - 16 * a ** 2 * path_length ** 2) / (32 * a)
-    x1 = (-3 * b - np.sqrt(9 * b ** 2 - 32 * a * c)) / (8 * a)
-    return -(a * x1 ** 4 + b * x1 ** 3 + c * x1 ** 2)
 
 
 def _standardize(values):
@@ -366,17 +352,5 @@ def predict(coefficients: dict, table: pd.DataFrame) -> typing.Dict[str, np.ndar
         curvature[rows] = np.exp(log_value(_stack(part, "one_hot_encode_forward_mm2")
                                            + _stack(part, "one_hot_encode_backward_mm2"), "mm2", "Ks"))
     with np.errstate(invalid="ignore"):
-        e_a = barrier(d_e, length, curvature)
+        e_a = quartic_barrier(d_e, length, curvature)
     return {"de": d_e, "D": length, "Ks": curvature, "Ea": e_a}
-
-
-def read_coefficients(filename) -> dict:
-    """Read a coefficient file."""
-    with open(filename) as infile:
-        return json.load(infile)
-
-
-def write_coefficients(coefficients: dict, filename) -> None:
-    """Write the coefficients as the JSON file that LatticeMonteCarlo reads."""
-    with open(filename, "w") as outfile:
-        json.dump(coefficients, outfile, indent=2)

@@ -28,6 +28,7 @@ classifiers = [
 dependencies = [
     "numpy>=1.23",
     "pandas>=1.5",
+    "scipy>=1.9",
     "tqdm>=4.60",
 ]
 
@@ -45,12 +46,11 @@ Issues = "https://github.com/zhucongx/ConfigTools/issues"
 path = "configtools/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["configtools", "LMClib"]
+packages = ["configtools"]
 
 [tool.hatch.build.targets.sdist]
 include = [
     "/configtools",
-    "/LMClib",
     "/tests",
     "/examples",
     "/scripts",

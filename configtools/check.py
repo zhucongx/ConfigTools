@@ -26,7 +26,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from configtools import cfg
+from configtools.config import Config
 
 __all__ = ["scan", "batches", "report", "SETTINGS"]
 
@@ -186,27 +186,25 @@ def _one(arguments):
             problems.append(f"forces above {force_limit} eV/A on the path")
     # 5. the lattice states are those that were computed
     try:
-        start = cfg.read_config(os.path.join(folder, "start.cfg"), False)
-        counts = {e: len(ids) for e, ids in start.get_element_list_map().items() if e != "X"}
+        start = Config.read_cfg(os.path.join(folder, "start.cfg"))
+        counts = {e: n for e, n in start.counts.items() if e != "X"}
         row["composition"] = " ".join(f"{e}{n}" for e, n in counts.items())
-        relaxed = cfg.read_poscar(os.path.join(folder, "CONTCAR_start"), False)
-        relaxed_counts = {e: len(ids) for e, ids in relaxed.get_element_list_map().items()}
-        if relaxed_counts != counts:
+        relaxed = Config.read_poscar(os.path.join(folder, "CONTCAR_start"))
+        if relaxed.counts != counts:
             problems.append("start.cfg and CONTCAR_start hold different atoms")
         else:
             # every relaxed atom must lie near a site of start.cfg that holds its element
-            sites = {e: np.array([start.atom_list[i].fractional_position for i in ids])
-                     for e, ids in start.get_element_list_map().items() if e != "X"}
             off = 0
-            for atom in relaxed.atom_list:
-                delta = sites[atom.elem_type] - atom.fractional_position
-                delta -= np.round(delta)
-                if np.linalg.norm(delta @ start.basis, axis=1).min() > 1.0:
-                    off += 1
+            for element in counts:
+                sites = start.positions[start.symbols == element]
+                for position in relaxed.positions[relaxed.symbols == element]:
+                    delta = start._minimum_image(sites - position)
+                    if np.linalg.norm(delta @ start.basis, axis=1).min() > 1.0:
+                        off += 1
             row["atoms off their site"] = off
             if off:
                 problems.append(f"{off} atoms of CONTCAR_start are not on their site of start.cfg")
-    except (OSError, ValueError, IndexError, KeyError):
+    except (OSError, ValueError, IndexError, KeyError, StopIteration):
         problems.append("start.cfg or CONTCAR_start cannot be read")
     row["problems"] = "; ".join(problems)
     return row

@@ -9,7 +9,7 @@ is started from.
 """
 from pathlib import Path
 
-from configtools import ansys
+from configtools import table
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
@@ -30,4 +30,4 @@ TABLES = [
 if __name__ == "__main__":
     for elements, folder, name in TABLES:
         print(f"{folder} -> {name}")
-        ansys.build_pd_file(elements, str(RAW / folder), str(PROCESSED / name), jobs=JOBS)
+        table.write(table.build(elements, RAW / folder, jobs=JOBS), PROCESSED / name)

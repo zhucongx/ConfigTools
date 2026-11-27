@@ -33,56 +33,59 @@ pip install -e ".[dev]"     # with pytest, ruff and ASE
 ```
 
 The distribution is called `lmc-configtools` (the name `configtools` belongs to another project on
-PyPI); the import name is `configtools`. Python 3.10 or newer, NumPy, pandas and tqdm are needed;
+PyPI); the import name is `configtools`. Python 3.10 or newer, NumPy, SciPy, pandas and tqdm are needed;
 ASE only for the exchange of structures.
 
 ## What is in it
 
-| Subpackage | What it does |
+The layout follows LatticeMonteCarlo: one class for a configuration, and predictors that turn a
+configuration into an energy or a barrier.
+
+| | What it does |
 |---|---|
-| `configtools.check` | Looks through a folder of NEB results before it is used: potentials and settings of every calculation, groups whose total energies share a zero, runs that were cut off, forces left on the path, structures that do not belong together |
-| `configtools.ansys` | Encoders: cluster expansion of a configuration, symmetry-adapted one-hot encodings of the surroundings of a jump (point groups mmm and mm2), bond counts; `build_table` turns a folder of NEB results into a table |
+| `configtools.Config` | A configuration: cell, sites, the element on every site (`"X"` is the vacancy); neighbors of the first seven shells in cells of any size and shape; jumps; CFG and POSCAR files; ASE |
+| `configtools.generate` | fcc, bcc and ordered structures (L1₀, L1₁, L1₂, B2, L2₁, …), random alloys, one structure put into another |
+| `configtools.pred` | Features: cluster expansion of a configuration, encodings of the surroundings of a jump (point groups mmm and mm2), bond counts. Predictors: `EnergyPredictor` and `BarrierPredictor` apply a coefficient file and give the same numbers as LatticeMonteCarlo; binding energies of solutes and the vacancy |
+| `configtools.table` | Turns a folder of NEB results into a table of features and DFT results |
 | `configtools.fit` | Fits the coefficients to one or several tables; weights, filters and energy shifts as options; cross-validation by structure; errors by group |
-| `configtools.model` | Applies a coefficient file: energy of a configuration, barrier of a jump, binding energies of solutes and the vacancy |
-| `configtools.cfg` | Configurations as lists of atoms with neighbors; CFG and POSCAR files |
-| `configtools.lattice` | Whole lattices as arrays: fcc, bcc and ordered structures (L1₀, L1₁, L1₂, B2, L2₁, …), one structure put into another, exchange with ASE |
+| `configtools.check` | Looks through a folder of NEB results before it is used: potentials and settings of every calculation, groups whose total energies share a zero, runs that were cut off, forces left on the path, structures that do not belong together |
 | `configtools.vasp` | Input for the frequency calculations of a jump |
 
 ## A round through the work
 
 ```python
-import pandas as pd
-from configtools import ansys, check, fit
-from configtools.model import Model
+from configtools import check, fit, pred, table
 
 if __name__ == "__main__":
+    folder = "data/raw/all_data_neb_AlMgZn"
+
     # 1. Are the calculations fit to be used together?
-    found = check.scan("data/raw/all_data_neb_AlMgZn", jobs=6)
+    found = check.scan(folder, jobs=6)
     print(check.report(found))          # groups with other potentials or settings, and problems
     good = found.index[found["problems"] == ""]
 
     # 2. Features and DFT results in one table
-    table = ansys.build_table({"Al", "Mg", "Zn"}, "data/raw/all_data_neb_AlMgZn", indices=good, jobs=6)
+    rows = table.build({"Al", "Mg", "Zn"}, folder, indices=good, jobs=6)
 
     # 3. How good is a fit on structures it has not seen?
-    held_out = fit.cross_validate(table)
+    held_out = fit.cross_validate(rows)
     print(fit.errors_by(held_out, "migration_atom"))
 
     # 4. The fit itself, and the file for LatticeMonteCarlo
-    result = fit.fit_coefficients(table)
+    result = fit.fit_coefficients(rows)
     print(result.summary())
     fit.write_coefficients(result.coefficients, "quartic_coefficients.json")
 
     # 5. What the coefficients say
-    model = Model(result.coefficients)
-    print(model.binding_table())        # eV, negative = attraction
+    energy = pred.EnergyPredictor(result.coefficients)
+    print(energy.binding_table())       # eV, negative = attraction
 ```
 
 Comparing two ways of fitting is two calls with other options:
 
 ```python
-a = fit.cross_validate([table_1, table_2], repeats=[2, 10])
-b = fit.cross_validate([table_1, table_2], repeats=[2, 10], path_length_range=(2, 6),
+a = fit.cross_validate([rows_1, rows_2], repeats=[2, 10])
+b = fit.cross_validate([rows_1, rows_2], repeats=[2, 10], path_length_range=(2, 6),
                        energy_shift=my_shift)   # a function: table -> eV per row
 print(fit.errors_by(a, "source"), fit.errors_by(b, "source"))
 ```
@@ -94,19 +97,27 @@ Tables of whole folders are built with `python scripts/build_database.py`. The f
 `data/raw` are private submodules; `data/processed` holds the tables. Coefficient files are not
 part of the repository.
 
-## Structures
+## Configurations, jumps and structures
 
 ```python
-from configtools.lattice import Config, Element, generate_fcc111, generate_l12, integrate_fcc111_from_fcc001
+from configtools import Config, generate, pred
 
-matrix = generate_fcc111(Element.Al, (8, 5, 3), 4.046)          # x [1-10], y [11-2], z [111]
-particle = generate_l12(Element.Mg, Element.Zn, (2, 2, 2), 4.046)
-alloy = integrate_fcc111_from_fcc001(matrix, particle)           # the particle takes the place of matrix atoms
-atoms = Config.to_ase(alloy)                                     # write it with ASE
+config = Config.read("start.cfg")                    # CFG or POSCAR
+vacancy = config.vacancy
+atom = config.neighbors(1)[vacancy][0]               # a first neighbor of the vacancy
+
+barrier = pred.BarrierPredictor.from_file("quartic_coefficients.json")
+print(barrier(config, vacancy, atom))                # barrier, energy difference, path length, curvature
+config.jump(vacancy, atom)                           # the atom moves into the vacancy
+config.write("end.cfg")
+
+matrix = generate.fcc111("Al", (8, 5, 3), 4.046)     # x [1-10], y [11-2], z [111]
+particle = generate.l12("Mg", "Zn", (2, 2, 2), 4.046)
+generate.embed_fcc001_in_fcc111(matrix, particle)    # the particle takes the place of matrix atoms
+alloy = generate.random_alloy("Al", {"Mg": 800, "Zn": 800}, (20, 20, 20), 4.046, vacancies=1, seed=1)
 ```
 
-`examples/` has runnable scripts. Scripts written for the old name still work:
-`from LMClib.cfg import ...` gives the same objects as `configtools.lattice`.
+`examples/` has runnable scripts.
 
 ## Tests
 
@@ -115,7 +126,7 @@ pytest                                                   # half a minute
 CONFIGTOOLS_DATA=data pytest tests/test_tables_local.py  # the stored tables against the NEB results
 ```
 
-The tests compare the encoders with reference results written before the code became a package,
+The tests compare the features with reference results of the code as it was before the package,
 and check what must hold for any alloy: an encoding does not change when the alloy is turned,
 mirrored or shifted, and the jump back is the mirror image of the jump.
 
