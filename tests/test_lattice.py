@@ -128,14 +128,15 @@ def test_wrap_brings_positions_back_into_the_cell():
     assert np.allclose(config.get_cartesian_positions_matrix()[:, 0], np.array([0.25, 0.5, 0.0]) * 2 * A)
 
 
-@pytest.mark.xfail(strict=True, reason="wrap can leave a position at exactly 1, outside the cell")
 def test_wrap_of_a_position_just_below_zero():
-    config = lattice.generate_fcc001(Element.Al, (2, 2, 2), A)
+    config = lattice.generate_fcc001(Element.Al, (4, 4, 4), A)
     positions = config.get_relative_positions_matrix().copy()
     positions[0, 0] = -1e-17
     config.set_relative_positions_matrix(positions)
     config.wrap()
-    assert config.get_relative_positions_matrix()[0, 0] < 1.0
+    assert config.get_relative_positions_matrix()[0, 0] == 0.0
+    config.update_neighbor_list([3.5])
+    assert {len(neighbors) for neighbors in config.get_neighbor_lists()[0]} == {12}
 
 
 def test_one_structure_is_put_into_another():

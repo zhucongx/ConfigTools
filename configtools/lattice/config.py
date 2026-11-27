@@ -88,6 +88,9 @@ class Config:
                     #     self._relative_position_matrix[kDim, lattice_id] += 1
                     floor = np.floor(self._relative_position_matrix[kDim, lattice_id])
                     self._relative_position_matrix[kDim, lattice_id] -= floor
+                    # a tiny negative number minus its floor, -1, rounds to exactly 1
+                    if self._relative_position_matrix[kDim, lattice_id] >= 1.0:
+                        self._relative_position_matrix[kDim, lattice_id] = 0.0
 
         self._cartesian_position_matrix = np.dot(self._basis, self._relative_position_matrix)
 
