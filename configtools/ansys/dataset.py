@@ -11,7 +11,28 @@ import configtools.ansys.bond_counting as bc
 from tqdm import tqdm
 
 
-def build_pd_file(element_set: typing.Set[str], path, out_put_destination):
+COLUMNS = ["index", "migration_atom", "migration_system", "migration_barriers", "energy_difference",
+           "e0", "energy_start", "energy_end",
+           "distance", "high_dim_distance", "min_erg_distance", "saddle_force",
+           "one_hot_encode_forward_mmm", "one_hot_encode_backward_mmm",
+           "one_hot_encode_forward_mm2", "one_hot_encode_backward_mm2",
+           "bond_change_encode_forward", "bond_change_encode_backward",
+           "cluster_expansion_start", "cluster_expansion_end",
+           "cluster_expansion_forward", "cluster_expansion_backward",
+           "distance_list", "energy_list"]
+
+
+def build_table(element_set: typing.Set[str], path,
+                indices: typing.Optional[typing.Iterable[int]] = None) -> pd.DataFrame:
+    """Turn a folder of NEB results into a table of features and DFT results.
+
+    ``path`` holds ``barriers.txt`` and one folder ``config<i>`` for every line
+    of it, with ``start.cfg``, ``end.cfg``, ``CONTCAR_start`` and
+    ``CONTCAR_end``.  Every configuration gives two rows, one for the jump and
+    one for the jump back.  A configuration with an element that is not in
+    ``element_set`` is left out.  ``indices`` restricts the table to some of the
+    configurations; the cluster mappings are always taken from ``config0``.
+    """
     reference_config = cfg.read_config(os.path.join(path, "config0", "start.cfg"))
     cluster_mapping_symmetry_mmm = cesm.get_average_cluster_parameters_mapping_symmetry(reference_config)
     cluster_mapping_symmetry_mm2 = ces2.get_average_cluster_parameters_mapping_symmetry(reference_config)
@@ -19,7 +40,9 @@ def build_pd_file(element_set: typing.Set[str], path, out_put_destination):
     ct = 0
 
     data = dict()
-    for i in tqdm(range(len(df_barriers)), desc="Loading configs ..."):
+    if indices is None:
+        indices = range(len(df_barriers))
+    for i in tqdm(indices, desc="Loading configs ..."):
         dir_path = os.path.join(path, "config" + str(i))
 
         poscar_s = cfg.read_poscar(os.path.join(dir_path, "CONTCAR_end"), False)
@@ -104,21 +127,11 @@ def build_pd_file(element_set: typing.Set[str], path, out_put_destination):
                     distance_list_back, energy_list_back]
         ct += 1
 
-    print("done!!!!!")
-    df = pd.DataFrame.from_dict(
-        data, orient="index",
-        columns=["index", "migration_atom", "migration_system", "migration_barriers", "energy_difference",
-                 "e0", "energy_start", "energy_end",
-                 "distance", "high_dim_distance", "min_erg_distance", "saddle_force",
-                 "one_hot_encode_forward_mmm", "one_hot_encode_backward_mmm",
-                 "one_hot_encode_forward_mm2", "one_hot_encode_backward_mm2",
-                 # "bond_counting_encode_start", "bond_counting_encode_end",
-                 "bond_change_encode_forward", "bond_change_encode_backward",
-                 "cluster_expansion_start", "cluster_expansion_end",
-                 "cluster_expansion_forward", "cluster_expansion_backward",
-                 # "cluster_expansion_transition",
-                 "distance_list", "energy_list"])
-    df.to_pickle(out_put_destination, compression='gzip')
+    return pd.DataFrame.from_dict(data, orient="index", columns=COLUMNS)
 
-# if __name__ == "__main__":
-#     build_pd_file({"Al", "Mg", "Zn"}, "../../../all_data_neb_result/", "../../data/all_compiled_data_mm2.pkl")
+
+def build_pd_file(element_set: typing.Set[str], path, out_put_destination):
+    """Build the table of a folder of NEB results and write it as a gzipped pickle."""
+    df = build_table(element_set, path)
+    print("done!!!!!")
+    df.to_pickle(out_put_destination, compression='gzip')
