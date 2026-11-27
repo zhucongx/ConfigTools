@@ -75,3 +75,27 @@ def test_random_alloy():
     with pytest.raises(ValueError):
         generate.random_alloy("Al", {"Mg": 40}, (2, 2, 2), A)
     assert collections.Counter(alloy.symbols.tolist())["Mg"] == 8
+
+
+def _like_neighbors(config, shell):
+    return {int(sum(config.symbols[n] == config.symbols[i] for n in config.neighbors(shell)[i]))
+            for i in range(len(config))}
+
+
+def test_w2_and_ch_are_layers_on_fcc():
+    for structure, factor, direction, like in ((generate.w2, (4, 4, 4), (1, 1, 3), (5, 3, 12)),
+                                               (generate.ch, (2, 2, 2), (2, 0, 1), (4, 4, 16))):
+        config = structure("Mg", "Zn", factor, 4.046)
+        plain = generate.fcc001("Al", factor, 4.046)
+        assert np.allclose(config.positions, plain.positions)
+        assert (config.symbols == "Mg").sum() == (config.symbols == "Zn").sum()
+        # every site sees the same surroundings, so the block is periodic
+        assert tuple(_like_neighbors(config, shell) for shell in (1, 2, 3)) == tuple({n} for n in like)
+        # two layers of each element in turn along the direction
+        height = config.cartesian @ np.array(direction) / np.linalg.norm(direction)
+        layers = np.unique(np.round(height, 6))
+        kinds = ["".join(sorted(set(config.symbols[np.isclose(height, layer)]))) for layer in layers]
+        assert set(kinds) == {"Mg", "Zn"}
+        assert all(kinds[i] != kinds[i + 2] for i in range(len(kinds) - 2))
+    # a block for embedding does not have to be periodic
+    assert len(generate.w2("Mg", "Zn", (2, 2, 2), 4.046)) == 32

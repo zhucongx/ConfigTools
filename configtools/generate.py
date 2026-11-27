@@ -17,8 +17,8 @@ import numpy as np
 
 from configtools.config import VACANCY, Config
 
-__all__ = ["fcc001", "fcc111", "bcc001", "bcc111", "l10", "l11", "l12", "l10star", "l12star", "z1", "b2", "l21",
-           "l22", "embed_fcc001_in_fcc111", "random_alloy"]
+__all__ = ["fcc001", "fcc111", "bcc001", "bcc111", "l10", "l11", "l12", "l10star", "l12star", "z1", "w2", "ch", "b2",
+           "l21", "l22", "embed_fcc001_in_fcc111", "random_alloy"]
 
 Factor = typing.Tuple[int, int, int]
 
@@ -118,6 +118,37 @@ def z1(element1: str, element2: str, factor: Factor, lattice_constant: float) ->
     sites2 = [(0.0, 0.5, 0.25), (0.5, 0.0, 0.25), (0.0, 0.0, 0.5),
                        (0.5, 0.5, 0.5), (0.0, 0.5, 0.75), (0.5, 0.0, 0.75)]
     return _build([element1, element2], factor, lattice_constant, (1, 1, 2), [sites1, sites2])
+
+
+def _layered(element1: str, element2: str, factor: Factor, lattice_constant: float,
+             direction: typing.Tuple[int, int, int]) -> Config:
+    """fcc with two layers of each element in turn along ``direction``."""
+    config = fcc001(element1, factor, lattice_constant)
+    grid = np.rint(2 * config.positions * np.array(factor)).astype(int)
+    height = grid @ np.array(direction)
+    if not np.any(height % 2):  # the planes of this direction contain only even heights
+        height //= 2
+    config.symbols[height % 4 >= 2] = element2
+    return config
+
+
+def w2(element1: str, element2: str, factor: Factor, lattice_constant: float) -> Config:
+    """W2 on fcc: two layers of each element in turn along [113] (1 : 1).
+
+    ``factor`` counts fcc cells.  The structure repeats after four cells along
+    every axis; a smaller block is not periodic and is meant to be embedded.
+    """
+    return _layered(element1, element2, factor, lattice_constant, (1, 1, 3))
+
+
+def ch(element1: str, element2: str, factor: Factor, lattice_constant: float) -> Config:
+    """CH ("40", the chalcopyrite order) on fcc: two layers of each element in turn along [201] (1 : 1).
+
+    ``factor`` counts fcc cells.  The structure repeats after one cell along x
+    and y and two along z; a block with an odd number of cells along z is not
+    periodic and is meant to be embedded.
+    """
+    return _layered(element1, element2, factor, lattice_constant, (2, 0, 1))
 
 
 def b2(element1: str, element2: str, factor: Factor, lattice_constant: float) -> Config:
